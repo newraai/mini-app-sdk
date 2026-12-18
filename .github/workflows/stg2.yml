@@ -1,0 +1,32 @@
+name: stg2
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          B="https://staging.mobbex.com"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          # dump full headers+body for a path
+          d() {
+            local url="$1"
+            echo "===== $url ====="
+            curl -s -i -m 15 -A "a" "$url" | head -40 | tr -d '\r'
+            echo
+          }
+          d "$B/"
+          d "$B/2.0/user/login"
+          d "$B/health"
+          PATHS="/api /api/ /api/v1 /v1 /v2 /swagger /swagger.json /swagger-ui /swagger-ui.html /openapi.json /api-docs /docs /redoc /actuator /actuator/health /actuator/env /actuator/info /debug /debug/pprof /server-status /robots.txt /sitemap.xml /favicon.ico /graphql /graphiql /version /info /config /config.json /console /login /admin /signin /auth /2.0 /2.0/ /2.0/user /2.0/sessions /p /p/ /p/entity /checkout /static /assets /app.js /main.js /index.html /status/health /livez /readyz /api/health /healthz"
+          for u in $PATHS; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -m 12 -A "a" "$B$u")
+            len=$(curl -s -m 12 -A "a" "$B$u" | wc -c)
+            srv=$(curl -s -i -m 12 -A "a" "$B$u" | grep -i '^server:' | tr -d '\r')
+            echo "$code len=$len $srv  $u"
+          done
+          true
