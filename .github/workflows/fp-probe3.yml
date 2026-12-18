@@ -1,0 +1,43 @@
+name: fp-probe3
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          probe() {
+            full=$(curl -s -i -m 20 -A "a" "$1")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r')
+            loc=$(printf '%s' "$full" | grep -i '^location:' | tr -d '\r')
+            ct=$(printf '%s' "$full" | grep -i '^content-type:' | tr -d '\r')
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 250 | tr '\n' ' ')
+            echo "URL $1 | $code | $srv | $loc | $ct | body=$body"
+          }
+          echo "########## fresapagos.com root console ##########"
+          for u in \
+            "https://fresapagos.com/console" \
+            "https://fresapagos.com/console/" \
+            "https://fresapagos.com/desarrolladores" \
+            "https://fresapagos.com/api" \
+            ; do probe "$u"; done
+          echo "########## www.mobbex.com console + dev ##########"
+          for u in \
+            "https://www.mobbex.com/console/" \
+            "https://www.mobbex.com/desarrolladores/" \
+            "https://www.mobbex.com/api/" \
+            "https://www.mobbex.com/.env" \
+            "https://www.mobbex.com/wp-content/" \
+            ; do probe "$u"; done
+          echo "########## console page full ##########"
+          curl -s -m 20 -A "a" "https://www.mobbex.com/console/" | head -c 4000
+          echo
+          echo "########## console page: scripts/links ##########"
+          curl -s -m 20 -A "a" "https://www.mobbex.com/console/" | grep -oE '(src|href)="[^"]*"' | head -60
+          echo DONE
