@@ -1,0 +1,53 @@
+name: fp-probe
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          H="www.fresapagos.com"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)  ASN: $(curl -s -m 15 https://ipinfo.io/org)"
+          probe() {
+            full=$(curl -s -i -m 20 -A "$2" "$1")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r')
+            loc=$(printf '%s' "$full" | grep -i '^location:' | tr -d '\r')
+            ct=$(printf '%s' "$full" | grep -i '^content-type:' | tr -d '\r')
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 300 | tr '\n' ' ')
+            echo "URL $1 | UA=$2 | $code | $srv | $loc | $ct | body=$body"
+          }
+          for ua in "" "a" "curl/8.0"; do
+            echo "########## UA='$ua' ##########"
+            for u in \
+              "https://$H/" \
+              "https://$H/wp-json/" \
+              "https://$H/wp-json/wp/v2/users" \
+              "https://$H/?rest_route=/wp/v2/users" \
+              "https://$H/xmlrpc.php" \
+              "https://$H/wp-login.php" \
+              "https://$H/wp-admin/" \
+              ; do
+              probe "$u" "$ua"
+            done
+          done
+          echo "########## PAGES (UA=a) ##########"
+          for u in \
+            "https://$H/console/" \
+            "https://$H/cuenta/" \
+            "https://$H/desarrolladores" \
+            "https://$H/checkout/" \
+            "https://$H/link-de-pago/" \
+            "https://$H/qr/" \
+            "https://$H/suscripciones/" \
+            "https://$H/wp-content/debug.log" \
+            "https://$H/.env" \
+            "https://$H/wp-config.php.bak" \
+            ; do
+            probe "$u" "a"
+          done
+          echo DONE
