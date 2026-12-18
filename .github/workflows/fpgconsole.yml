@@ -1,0 +1,32 @@
+name: fpgconsole
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          UA="a"
+          OUT=/tmp/fp
+          mkdir -p $OUT
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          echo "===== 1. /console root ====="
+          curl -s -m 25 -A "$UA" -D $OUT/console.hdr "https://fresapagos.com/console" -o $OUT/console.html
+          head -1 $OUT/console.hdr; grep -i '^server:' $OUT/console.hdr
+          echo "--- size:"; wc -c $OUT/console.html
+          echo "--- body:"; cat $OUT/console.html
+          echo
+          echo "===== 2. asset refs ====="
+          grep -oiE '(src|href)="[^"]+"' $OUT/console.html | sort -u
+          echo
+          echo "===== 3. probe config files ====="
+          for P in /config.json /config.js /env.js /.env /env.json /assets/config.json /api /api/config /desarrolladores /manifest.json /robots.txt /sitemap.xml; do
+            c=$(curl -s -m 15 -A "$UA" -o /tmp/x -w "%{http_code}" "https://fresapagos.com$P")
+            sz=$(wc -c </tmp/x)
+            echo "[$P] $c size=$sz"
+          done
+          true
