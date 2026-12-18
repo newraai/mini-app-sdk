@@ -1,0 +1,46 @@
+name: nonp-probe5
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) $(curl -s -m 15 https://ipinfo.io/org)"
+          r() {
+            local lbl="$1"; shift
+            full=$(curl -s -i -m 15 "$@")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 70 | tr '\n' ' ')
+            echo "$lbl | $code | ${srv:-APP} | $body"
+          }
+          P="https://api.mobbex.com/p/accounts/0/info"
+          echo "===== UA characterization on $P ====="
+          for ua in "" "a" "abc" "abc def" "curl" "curl/7" "curl/8.0" "Wget/1.0" "python-requests/2.31" "Mozilla/5.0" "Mozilla/5.0 (X)" "Mozilla" "Googlebot/2.1" "Chrome/120" "okhttp/4.9" "Go-http-client/1.1" "Java/1.8" "PostmanRuntime/7" "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" "x"; do
+            r "UA[$ua]" -A "$ua" "$P"
+          done
+          echo "===== same UA matrix on /2.0 GET ====="
+          for ua in "" "a" "curl/8.0" "Mozilla/5.0"; do
+            r "2.0GET[$ua]" -A "$ua" "https://api.mobbex.com/2.0/user/login/passwordless"
+          done
+          echo "===== /2.0 POST ====="
+          for ua in "" "a" "curl/8.0"; do
+            r "2.0POST[$ua]" -A "$ua" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"a@b.com"}'
+          done
+          echo "===== /r/statics.json, /lang/translations, / ====="
+          for ua in "" "a"; do
+            r "statics[$ua]" -A "$ua" "https://api.mobbex.com/r/statics.json"
+            r "lang[$ua]" -A "$ua" "https://api.mobbex.com/lang/translations"
+            r "root[$ua]" -A "$ua" "https://api.mobbex.com/"
+          done
+          echo "===== /p/entity /p/sources/token ====="
+          r "entity_a" -A "a" "https://api.mobbex.com/p/entity"
+          r "entity_curl" -A "curl/8.0" "https://api.mobbex.com/p/entity"
+          r "srctok_a_key" -A "a" -H "x-api-key: $K" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/sources/token" -d '{"total":100}'
+          true
