@@ -1,0 +1,72 @@
+name: ua-matrix
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          # t <ua-label> <ua-value> <method> <url> <body>
+          t() {
+            local lab="$1" ua="$2" m="$3" url="$4" b="$5"
+            local args=(-s -i -m 15)
+            if [ "$lab" = "EMPTYUA" ]; then :; else args+=(-A "$ua"); fi
+            if [ "$m" = "POST" ]; then
+              full=$(curl "${args[@]}" -H 'content-type: application/json' -X POST "$url" -d "$b")
+            else
+              full=$(curl "${args[@]}" "$url")
+            fi
+            local code srv body
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 110 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab] $m $url -> ${code} ${srv:-APP} | $body"
+          }
+          UAS=(
+            "EMPTYUA|"
+            "a|a"
+            "aa|aa"
+            "1|1"
+            "test|test"
+            "none|none"
+            "null|null"
+            "api|api"
+            "app|app"
+            "sdk|sdk"
+            "mobbex|mobbex"
+            "MobbexPOS|MobbexPOS/1.0"
+            "SUGA|SUGA/3.0.0"
+            "okhttp|okhttp/4.9"
+            "Dalvik|Dalvik/2.1.0"
+            "Go|Go-http-client/1.1"
+            "Java|Java/1.8"
+            "Postman|PostmanRuntime/7"
+            "python|python-requests/2.31"
+            "node|node-fetch/1.0"
+            "axios|Axios/1.0"
+            "wget|Wget/1.0"
+            "curl|curl/8.0"
+            "curl7|curl/7.68.0"
+            "mozlow|mozilla/5.0"
+            "moz|Mozilla/5.0"
+            "chrome|Chrome/120"
+            "browser|Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
+            "googlebot|Googlebot/2.1"
+          )
+          echo "########## BASELINE /p/accounts/0/info (api.mobbex.com) ##########"
+          for e in "${UAS[@]}"; do
+            lab="${e%%|*}"; ua="${e#*|}"
+            t "$lab" "$ua" GET "https://api.mobbex.com/p/accounts/0/info" ""
+          done
+          echo "########## BASELINE /p/accounts/0/info (api.fresapagos.com) ##########"
+          for e in "${UAS[@]}"; do
+            lab="${e%%|*}"; ua="${e#*|}"
+            t "$lab" "$ua" GET "https://api.fresapagos.com/p/accounts/0/info" ""
+          done
+          true
