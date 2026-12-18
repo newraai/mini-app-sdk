@@ -1,0 +1,32 @@
+name: fp-probe5
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          B="https://fresapagos.com"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          get() { curl -s -m 25 -A "a" --compressed "$1" -o "$2" -w "HTTP %{http_code} size=%{size_download} ct=%{content_type}\n"; }
+          echo "########## baseline paths ##########"
+          for u in "/" "/console" "/desarrolladores" "/api" "/api/" "/.env" "/config.json" "/assets/" "/js/proxy.min.js" "/robots.txt" "/sitemap.xml"; do
+            curl -s -o /dev/null -m 20 -A "a" -w "%{http_code} %{size_download} $u\n" "$B$u"
+          done
+          echo "########## key bundles ##########"
+          for f in "/assets/config-C4MoHjru.js" "/assets/requests.web-BZaYyM4X.js" "/assets/EntityStore-DkhZpfnC.js" "/assets/functions-Bs5mwKeh.js" "/assets/adminUsers-COH0AoYk.js" "/assets/ConsoleScreen-DmnBKkwL.js" "/assets/AuthDrawer-Ci_19AU5.js" "/assets/PinInput-DMEIvW2U.js" "/assets/CredentialRotation-C6gs5Z34.js" "/assets/config-context-0SY58_Gy.js" "/js/proxy.min.js"; do
+            get "$B$f" /tmp/x.js
+            echo "--- $f endpoints/hosts ---"
+            grep -aoE 'https?://[a-zA-Z0-9._-]+' /tmp/x.js | sort -u | head -20
+            grep -aoE '"/(p|2\.0|api|console|user|entity)[a-zA-Z0-9_/{}.:-]*"' /tmp/x.js | sort -u | head -40
+            grep -aoE '(apiKey|accessToken|access_token|x-api-key|x-access-token|x-mobbex-entity|suga_public_key|clientId|clientSecret|api_base|baseUrl|BASE_URL)' /tmp/x.js | sort -u | head -20
+          done
+          echo "########## source maps ##########"
+          for f in "/assets/index-BC1I4kzJ.js.map" "/assets/config-C4MoHjru.js.map" "/assets/requests.web-BZaYyM4X.js.map"; do
+            curl -s -o /dev/null -m 20 -A "a" -w "%{http_code} %{size_download} $f\n" "$B$f"
+          done
+          echo DONE
