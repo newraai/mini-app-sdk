@@ -1,0 +1,63 @@
+name: nonp-probe
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)  ASN: $(curl -s -m 15 https://ipinfo.io/org)"
+          probe() {
+            full=$(curl -s -i -m 18 -A "$UA" "$1")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r')
+            loc=$(printf '%s' "$full" | grep -i '^location:' | tr -d '\r')
+            cl=$(printf '%s' "$full" | grep -i '^content-length:' | tr -d '\r')
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 120 | tr '\n' ' ')
+            echo "GET $1 | $code | $srv | $loc | $cl | body=$body"
+          }
+          post() {
+            full=$(curl -s -i -m 18 -A "$UA" -H 'content-type: application/json' -X POST "$1" -d "$2")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r')
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 200 | tr '\n' ' ')
+            echo "POST $1 | $code | $srv | body=$body"
+          }
+          echo "############ api.mobbex.com non-/p ############"
+          for u in \
+            "https://api.mobbex.com/" \
+            "https://api.mobbex.com/r/statics.json" \
+            "https://api.mobbex.com/lang/translations" \
+            "https://api.mobbex.com/2.0/" \
+            "https://api.mobbex.com/2.0/user" \
+            "https://api.mobbex.com/2.0/user/login" \
+            "https://api.mobbex.com/2.0/user/login/passwordless" \
+            "https://api.mobbex.com/2.0/user/create" \
+            "https://api.mobbex.com/2.0/sessions" \
+            "https://api.mobbex.com/2.0/sessions/validate" \
+            "https://api.mobbex.com/2.0/sessions/validate/pin" \
+            "https://api.mobbex.com/2.0/transactions" \
+            "https://api.mobbex.com/health" \
+            "https://api.mobbex.com/status" \
+            "https://api.mobbex.com/version" \
+            "https://api.mobbex.com/docs" \
+            "https://api.mobbex.com/api" \
+            "https://api.mobbex.com/graphql" \
+            ; do probe "$u"; done
+          echo "############ POST /2.0/* ############"
+          post "https://api.mobbex.com/2.0/user/login/passwordless" '{"email":"test@example.com"}'
+          post "https://api.mobbex.com/2.0/user/login/passwordless" '{"email":"admin@mobbex.com"}'
+          post "https://api.mobbex.com/2.0/user/create" '{"email":"x@x.com"}'
+          post "https://api.mobbex.com/2.0/sessions/validate/pin" '{"session":"x","code":"000000"}'
+          echo "############ api.sugaway.com / api.fresapagos.com non-/p ############"
+          for h in api.sugaway.com api.fresapagos.com api-mobbex.sugaway.io; do
+            echo "##### $h"
+            for u in "https://$h/" "https://$h/2.0/" "https://$h/2.0/user/login/passwordless" "https://$h/r/statics.json" "https://$h/lang/translations"; do probe "$u"; done
+          done
+          true
