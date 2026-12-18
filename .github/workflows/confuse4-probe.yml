@@ -1,0 +1,44 @@
+name: confuse4-probe
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          H="https://api.mobbex.com"
+          cls(){
+            local lbl="$1"; shift
+            local out; out=$(curl -s -i -m 18 --path-as-is "$@" 2>/dev/null)
+            local code; code=$(printf '%s' "$out" | head -1 | tr -d '\r')
+            local srv; srv=$(printf '%s' "$out" | grep -i '^server:' | head -1 | tr -d '\r')
+            local body; body=$(printf '%s' "$out" | sed '1,/^\r*$/d' | head -c 100 | tr '\n' ' ')
+            printf '%-46s | %-22s | %-18s | %s\n' "$lbl" "$code" "$srv" "$body"
+          }
+          echo "===== overlong / unicode slash (decoder asymmetry) ====="
+          for u in "/p%c0%afentity" "/p%e0%80%afentity" "/p%f0%80%80%afentity" \
+                   "/p%e2%88%95entity" "/p%ef%bc%8fentity" "/p%e2%88%95accounts/0/info" \
+                   "/p%c0%afaccounts/0/info" "/p%5centity" "/p%5Centity" "/p%5c%5centity" \
+                   "/p\\\\entity" ; do
+            cls "GET $u" "$H$u"
+          done
+          echo "===== backslash / mixed separators ====="
+          for u in "/p\\entity" "/\\p\\entity" "/p/\\entity" "/p\\/entity" "/p/..\\entity" ; do
+            cls "GET $u" "$H$u"
+          done
+          echo "===== tab/CR/LF/space in path (ALB vs node) ====="
+          for u in "/p/entity" ; do :; done
+          cls "GET /p/ent<tab>ity" "$H/p/ent%09ity"
+          cls "GET /p%0a/entity"   "$H/p%0a/entity"
+          cls "GET /p%0d/entity"   "$H/p%0d/entity"
+          cls "GET /p /entity"     "$H/p%20/entity"
+          echo "===== double-encoded (ALB double-decode check) ====="
+          for u in "/%2570/entity" "/%2570%2Fentity" "/p%252Fentity" "/%252570/entity" ; do
+            cls "GET $u" "$H$u"
+          done
+          true
