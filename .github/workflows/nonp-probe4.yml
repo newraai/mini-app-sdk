@@ -1,0 +1,48 @@
+name: nonp-probe4
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) $(curl -s -m 15 https://ipinfo.io/org)"
+          r() { # label url [extra args...]
+            local lbl="$1"; shift
+            full=$(curl -s -i -m 15 "$@")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | head -c 30)
+            cl=$(printf '%s' "$full" | grep -i '^content-length:' | tr -d '\r')
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 140 | tr '\n' ' ')
+            echo "$lbl | $code | $srv | $cl | $body"
+          }
+          U="https://api.mobbex.com/p/accounts/0/info"
+          echo "== UA encoding variants on $U =="
+          r "A_emptyStr"   -A "" "$U"
+          r "H_emptyHdr"   -H "User-Agent;" "$U"
+          r "H_spaceUA"    -H "User-Agent: " "$U"
+          r "H_tabUA"      -H "User-Agent:	" "$U"
+          r "H_dotUA"      -H "User-Agent: ." "$U"
+          r "H_numUA"      -H "User-Agent: 1" "$U"
+          r "H_randomUA"   -H "User-Agent: zzzz" "$U"
+          r "H_aUA"        -H "User-Agent: a" "$U"
+          r "curl_default" "$U"
+          echo "== application layer with empty UA =="
+          r "entity"     -A "" "https://api.mobbex.com/p/entity"
+          r "entity_key" -A "" -H "x-api-key: $K" "https://api.mobbex.com/p/entity"
+          r "acct_key"   -A "" -H "x-api-key: $K" "https://api.mobbex.com/p/accounts/0/info"
+          echo "== POST with empty UA =="
+          r "sources_token" -A "" -H "x-api-key: $K" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/sources/token" -d '{"total":100}'
+          r "pwless_empty"  -A "" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"a@b.com"}'
+          r "dev_connect"   -A "" -H "x-api-key: $K" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/developer/connect" -d '{"name":"x"}'
+          r "cashout"       -A "" -H "x-api-key: $K" "https://api.mobbex.com/p/cashout"
+          echo "== other hosts with empty UA =="
+          r "fresap_entity" -A "" "https://api.fresapagos.com/p/entity"
+          r "sugaway_entity" -A "" "https://api.sugaway.com/p/entity"
+          r "root_empty"    -A "" "https://api.mobbex.com/"
+          true
