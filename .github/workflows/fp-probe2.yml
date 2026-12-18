@@ -1,0 +1,39 @@
+name: fp-probe2
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          probe() {
+            full=$(curl -s -i -m 20 -A "a" "$1")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r')
+            loc=$(printf '%s' "$full" | grep -i '^location:' | tr -d '\r')
+            ct=$(printf '%s' "$full" | grep -i '^content-type:' | tr -d '\r')
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 200 | tr '\n' ' ')
+            echo "URL $1 | $code | $srv | $loc | $ct | body=$body"
+          }
+          echo "########## fresapagos roots ##########"
+          for u in "https://fresapagos.com/" "https://www.fresapagos.com/" "http://www.fresapagos.com/"; do probe "$u"; done
+          echo "########## follow redirect -> www.mobbex.com ##########"
+          echo "--- www.mobbex.com root (follow) ---"
+          curl -s -i -m 25 -L -A "a" "https://www.fresapagos.com/" | grep -iE "^HTTP|^server:|^location:|^content-type:|<title>" | head -30
+          echo "########## www.mobbex.com wordpress surface ##########"
+          for u in \
+            "https://www.mobbex.com/" \
+            "https://www.mobbex.com/wp-json/" \
+            "https://www.mobbex.com/wp-json/wp/v2/users" \
+            "https://www.mobbex.com/xmlrpc.php" \
+            "https://www.mobbex.com/wp-login.php" \
+            "https://www.mobbex.com/console/" \
+            "https://www.mobbex.com/cuenta/" \
+            "https://www.mobbex.com/desarrolladores" \
+            ; do probe "$u"; done
+          echo DONE
