@@ -1,0 +1,43 @@
+name: path-probe
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          probe(){ printf "%-45s %s\n" "$1" "$(curl -s -o /dev/null -w '%{http_code} sz=%{size_download} srv=%{scheme}' -m 18 "$1")"; }
+          for u in \
+            https://api.mobbex.com/ \
+            https://api.mobbex.com/p \
+            https://api.mobbex.com/p/ \
+            https://api.mobbex.com/p/entity \
+            https://api.mobbex.com/p/sources/token \
+            https://api.mobbex.com/p/accounts/0/info \
+            https://api.mobbex.com/p/accounts \
+            https://api.mobbex.com/p/checkout \
+            https://api.mobbex.com/p/cashout \
+            https://api.mobbex.com/p/user/auth/status \
+            https://api.mobbex.com/p/developer/connect \
+            https://api.mobbex.com/p/operator/entity \
+            https://api.mobbex.com/p/payment_order/view/1 \
+            https://api.mobbex.com/2.0/user/login/passwordless \
+            https://api.mobbex.com/health \
+            https://api.mobbex.com/version \
+            https://api.fresapagos.com/p/entity \
+            https://api.fresapagos.com/p/sources/token \
+            ; do
+            code=$(curl -s -o /tmp/b -w '%{http_code}' -m 18 "$u")
+            srv=$(curl -s -i -m 18 "$u" | grep -i '^server:' | tr -d '\r')
+            printf "%-58s %s  %s\n" "$u" "$code" "$srv"
+          done
+          echo "=== POST with real key: /p/sources/token (known-good POS) ==="
+          curl -s -i -m 20 -H "x-api-key: $K" -H "content-type: application/json" -X POST "https://api.mobbex.com/p/sources/token" -d '{"total":100}' 2>/dev/null | head -14 > /tmp/o1; cat /tmp/o1
+          echo "=== POST real key /p/developer/connect ==="
+          curl -s -i -m 20 -H "x-api-key: $K" -H "content-type: application/json" -X POST "https://api.mobbex.com/p/developer/connect" -d '{"name":"x"}' 2>/dev/null | head -14 > /tmp/o2; cat /tmp/o2
+          true
