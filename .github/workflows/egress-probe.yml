@@ -1,0 +1,20 @@
+name: egress-probe
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: egress
+        run: |
+          echo "=== EGRESS ==="
+          curl -s -m 15 https://ipinfo.io/json || true
+          echo
+          echo "=== TARGETS ==="
+          for h in api.mobbex.com api.fresapagos.com api-mobbex.sugaway.io api.sugaway.com; do
+            echo "##### $h /p/accounts/0/info"
+            curl -s -i -m 20 "https://$h/p/accounts/0/info" | head -20
+            echo
+          done
