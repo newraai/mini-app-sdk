@@ -9,6 +9,7 @@ jobs:
     steps:
       - shell: bash
         run: |
+          set +e +o pipefail
           K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
           echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
           for u in \
@@ -33,8 +34,8 @@ jobs:
             code=$(printf '%s' "$full" | head -1 | tr -d '\r')
             srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r')
             loc=$(printf '%s' "$full" | grep -i '^location:' | tr -d '\r')
-            body=$(printf '%s' "$full" | tail -1 | head -c 60)
-            printf "URL %-55s | %s | %s | %s | body=%s\n" "$u" "$code" "$srv" "$loc" "$body"
+            body=$(printf '%s' "$full" | tail -1 | head -c 50)
+            echo "URL $u | $code | $srv | $loc | body=$body"
           done
           echo "=== POST real key /p/sources/token ==="
           curl -s -i -m 20 -H "x-api-key: $K" -H "content-type: application/json" -X POST "https://api.mobbex.com/p/sources/token" -d '{"total":100}' 2>/dev/null | head -12
