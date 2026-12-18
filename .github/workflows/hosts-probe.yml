@@ -1,0 +1,20 @@
+name: hosts-probe
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) / $(curl -s -m 15 https://ipinfo.io/org)"
+          HOSTS="api.mobbex.com api.fresapagos.com api-mobbex.sugaway.io api.sugaway.com www.mobbex.com mobbex.com res.mobbex.com ms.mobbex.com devportal.mobbex.com api.emms.bbpos.com rd.services.sugaway.com vpn.services.sugaway.com"
+          for h in $HOSTS; do
+            out=$(curl -s -i -m 18 "https://$h/" 2>/dev/null | head -6 | tr '\n' '|')
+            echo "HOST $h => $out"
+          done
+          echo "=== POST + real key to api.mobbex.com /p/sources/token (known-good POS endpoint) ==="
+          curl -s -i -m 20 -H "x-api-key: bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg" -H "content-type: application/json" \
+            -X POST "https://api.mobbex.com/p/sources/token" -d '{}' | head -12
