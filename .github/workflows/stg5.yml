@@ -1,0 +1,28 @@
+name: stg5
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          echo "########## port scan staging IPs ##########"
+          for ip in 52.72.150.239 3.211.88.6 100.50.166.57 100.57.47.219; do
+            for p in 80 443 3000 5000 8000 8080 8443 9000 3001 4000 7000 9090; do
+              timeout 4 bash -c "echo > /dev/tcp/$ip/$p" 2>/dev/null && echo "$ip:$p OPEN"
+            done
+          done
+          echo "########## port 80 HTTP ##########"
+          for ip in 52.72.150.239 3.211.88.6; do
+            echo "-- $ip:80 --"; curl -s -D - -o /dev/null -m 8 -A "a" -H "Host: staging.mobbex.com" "http://$ip/" | tr -d '\r' | head -6
+          done
+          echo "########## random path sanity (Express would say Cannot GET) ##########"
+          for u in "/zzzrandom123" "/2.0/zzz" "/p/zzz"; do
+            echo "-- $u --"; curl -s -i -m 10 -A "a" "https://staging.mobbex.com$u" | tr -d '\r' | head -8
+          done
+          true
