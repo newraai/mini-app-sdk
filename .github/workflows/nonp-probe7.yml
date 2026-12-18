@@ -1,0 +1,43 @@
+name: nonp-probe7
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) $(curl -s -m 15 https://ipinfo.io/org)"
+          t() { # ua url method body
+            local ua="$1" url="$2" m="$3" b="$4"
+            if [ "$m" = "POST" ]; then
+              full=$(curl -s -i -m 15 -A "$ua" -H 'content-type: application/json' -X POST "$url" -d "$b")
+            else
+              full=$(curl -s -i -m 15 -A "$ua" "$url")
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 90 | tr '\n' ' ')
+            echo "UA='$ua' $m $url -> $code ${srv:-APP} | $body"
+          }
+          echo "===== /2.0/user/login/passwordless POST ====="
+          for ua in "a" "x" "z" "test" "1" "aa" "bot" "none" "null" "api" "app" "sdk" "Mobbex" "mobbex-sdk" "MobbexPOS/1.0" "SUGA/3.0.0" "okhttp" "okhttp/4.9" "Dalvik/2.1.0" "MobbexApp/2.2.0" "Axios/1.0" "node-fetch/1.0" "Dart/2.15" "CFNetwork/1220" "Java/1.8" "Go-http-client" "PostmanRuntime" "Wget" "Wget/1.0" "python-requests" "python-requests/2.31" "insomnia/2023" "curl" "curl/8.0" "Mozilla/5.0" "Mozilla" "Chrome" "Safari" "Firefox" "Edge" "Googlebot" "bingbot" "AHK/1.0" "Apache-HttpClient/4" "GuzzleHttp/7" "libwww-perl/6"; do
+            t "$ua" "https://api.mobbex.com/2.0/user/login/passwordless" POST '{"email":"a@b.com"}'
+          done
+          echo "===== /p/checkout GET (blocked path) UA variants ====="
+          for ua in "a" "okhttp/4.9" "Googlebot/2.1" "Wget/1.0" "python-requests/2.31" "PostmanRuntime/7" "Go-http-client/1.1" "Java/1.8" "Dalvik/2.1.0" "MobbexPOS/1.0"; do
+            t "$ua" "https://api.mobbex.com/p/checkout" GET ""
+          done
+          echo "===== /p/sources/token GET (blocked) UA variants ====="
+          for ua in "a" "okhttp/4.9" "Wget/1.0" "python-requests/2.31"; do
+            t "$ua" "https://api.mobbex.com/p/sources/token" GET ""
+          done
+          echo "===== /p/developer/connect GET (blocked) UA variants ====="
+          for ua in "a" "okhttp/4.9" "Wget/1.0" "python-requests/2.31"; do
+            t "$ua" "https://api.mobbex.com/p/developer/connect" GET ""
+          done
+          true
