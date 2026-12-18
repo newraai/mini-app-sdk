@@ -1,0 +1,48 @@
+name: nonp-probe6
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          UA="a"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) $(curl -s -m 15 https://ipinfo.io/org)"
+          r() {
+            local lbl="$1"; shift
+            full=$(curl -s -i -m 15 -A "$UA" "$@")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 110 | tr '\n' ' ')
+            echo "$lbl | $code | ${srv:-APP} | $body"
+          }
+          echo "===== /p/* GET (UA=a) ====="
+          for u in \
+            "/p/entity" "/p/entity/" "/p/accounts/0/info" "/p/user/auth/status/test@example.com" \
+            "/p/user/auth/status/admin@mobbex.com" "/p/checkout" "/p/cashout" "/p/sources/token" \
+            "/p/operations/1" "/p/payment_order/view/1" "/p/subscriptions/1/subscriber" \
+            "/p/wallet/REF:1" "/p/developer/connect" "/p/operator/entity" "/p/acl/scopes" \
+            "/p/user" "/p/users" "/p/me" "/p/profile" "/p/session" "/p/auth" "/p/auth/oauth/authorize" \
+            "/p/transactions" "/p/intent" "/p/plans" "/p/webhook" "/p/console" ; do
+            r "GET$u" "https://api.mobbex.com$u"
+          done
+          echo "===== /p/* POST (UA=a) ====="
+          r "POST /p/user/auth/status" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/user/auth/status" -d '{"email":"admin@mobbex.com"}'
+          r "POST /p/user/auth/send" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/user/auth/send" -d '{"email":"admin@mobbex.com"}'
+          r "POST /p/user/auth/validate" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/user/auth/validate" -d '{"email":"admin@mobbex.com","code":"000000"}'
+          r "POST /p/developer/connect" -H "x-api-key: $K" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/developer/connect" -d '{"name":"x"}'
+          r "POST /p/sources/token" -H "x-api-key: $K" -H 'content-type: application/json' -X POST "https://api.mobbex.com/p/sources/token" -d '{"total":100}'
+          echo "===== /2.0/* (UA=a) ====="
+          r "GET /2.0/" "https://api.mobbex.com/2.0/"
+          r "GET /2.0/user" "https://api.mobbex.com/2.0/user"
+          r "POST /2.0/user/login/passwordless" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"admin@mobbex.com"}'
+          r "POST /2.0/user/login/passwordless 2" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/login/passwordless" -d '{"email":"test@example.com"}'
+          r "POST /2.0/user/create" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/user/create" -d '{"email":"x@x.com","password":"Aa123456!"}'
+          r "POST /2.0/sessions/validate/pin" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/sessions/validate/pin" -d '{"session":"abc","code":"000000"}'
+          r "GET /2.0/transactions" "https://api.mobbex.com/2.0/transactions"
+          true
