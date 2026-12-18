@@ -1,0 +1,37 @@
+name: wf1
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          # t <label> <method> <url> [extra curl args...]
+          t() {
+            local lab="$1" m="$2" url="$3"; shift 3
+            local out code srv body
+            out=$(curl -s -i -m 20 -A "a" -X "$m" "$@" "$url" 2>&1)
+            code=$(printf '%s' "$out" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$out" | grep -i '^server:' | tr -d '\r' | awk '{print $2}')
+            body=$(printf '%s' "$out" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 140 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab] $m $url -> ${code:-ERR} srv=${srv:-APP} | $body"
+          }
+          echo "########## utils.mobbex.com BASELINE (UA=a) ##########"
+          t "u-status"   GET "https://utils.mobbex.com/status"
+          t "u-root"     GET "https://utils.mobbex.com/"
+          t "u-prod"     GET "https://utils.mobbex.com/prod"
+          t "u-prodslash" GET "https://utils.mobbex.com/prod/"
+          t "u-reports"  GET "https://utils.mobbex.com/prod/reports"
+          t "u-coupon"   GET "https://utils.mobbex.com/prod/reports/v2/coupon"
+          echo "########## ms.mobbex.com BASELINE (UA=a) ##########"
+          t "m-status"   GET "https://ms.mobbex.com/status"
+          t "m-root"     GET "https://ms.mobbex.com/"
+          t "m-prod"     GET "https://ms.mobbex.com/prod"
+          t "m-prodslash" GET "https://ms.mobbex.com/prod/"
+          t "m-coupon"   GET "https://ms.mobbex.com/prod/reports/v2/coupon"
+          true
