@@ -1,0 +1,30 @@
+name: fp-probe4
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          echo "########## fresapagos.com/console full HTML ##########"
+          curl -s -m 20 -A "a" "https://fresapagos.com/console" > /tmp/console.html
+          wc -c /tmp/console.html
+          head -c 6000 /tmp/console.html
+          echo
+          echo "########## assets ##########"
+          grep -oE '(src|href)="[^"]*"' /tmp/console.html | head -60
+          echo "########## api hints in html ##########"
+          grep -oE 'https?://[a-zA-Z0-9._/-]+' /tmp/console.html | sort -u | head -40
+          echo "########## JS bundles ##########"
+          for f in $(grep -oE 'src="[^"]*\.js[^"]*"' /tmp/console.html | sed 's/src="//;s/"//' | head -20); do
+            u="$f"; case "$f" in http*) ;; *) u="https://fresapagos.com$f";; esac
+            echo "=== $u ==="
+            curl -s -m 25 -A "a" "$u" -o /tmp/b.js -w "HTTP %{http_code} size=%{size_download}\n"
+            grep -oE '"/[a-zA-Z0-9_/{}.:-]+"|apiKey|accessToken|access_token|x-api-key|x-access-token|console|passwordless|/p/|/2.0/|suga' /tmp/b.js | sort -u | head -40
+          done
+          echo DONE
