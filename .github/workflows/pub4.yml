@@ -1,0 +1,27 @@
+name: pub4
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          for UA in "a" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36" "" "curl/8.0" "PostmanRuntime/7.0"; do
+            echo "### UA='$UA'"
+            for u in /p/checkout/1 /p/checkout/1/v2 /p/payment_order/view/1 /p/commerce/item/1 /p/entity; do
+              code=$(curl -s -o /dev/null -w "%{http_code}" -m 18 -A "$UA" "https://api.mobbex.com$u")
+              echo "  $u -> $code"
+            done
+          done
+          echo "### checkout body attempt (UA=a) ###"
+          curl -s -i -m 20 -A "a" "https://api.mobbex.com/p/checkout/1" | head -c 700
+          echo
+          echo "### checkout id enum (UA=a) ###"
+          for i in 1 2 3 10 100 1000 10000 abc 0123456789abcdef; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -m 18 -A "a" "https://api.mobbex.com/p/checkout/$i")
+            echo "  /p/checkout/$i -> $code"
+          done
+          true
