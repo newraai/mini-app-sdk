@@ -1,0 +1,49 @@
+name: nonp-probe3
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) $(curl -s -m 15 https://ipinfo.io/org)"
+          t() { # label url [extra curl args...]
+            local lbl="$1"; shift
+            full=$(curl -s -i -m 15 "$@")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | head -c 40)
+            loc=$(printf '%s' "$full" | grep -i '^location:' | tr -d '\r')
+            echo "$lbl | $code | $srv | $loc"
+          }
+          U="https://api.mobbex.com/p/accounts/0/info"
+          R="https://api.mobbex.com/"
+          echo "== GET /p/accounts/0/info with UA variants =="
+          t "noUA"      "$U"
+          t "curlUA"    -A "curl/8.0" "$U"
+          t "browserUA" -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36" "$U"
+          t "googlebot" -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" "$U"
+          t "empty-UA"  -A "" "$U"
+          echo "== HEAD /p/accounts/0/info =="
+          t "HEAD-noUA" -I "$U"
+          t "HEAD-curlUA" -I -A "curl/8.0" "$U"
+          echo "== GET / variants =="
+          t "root-noUA-GET"      "$R"
+          t "root-curlUA-GET"    -A "curl/8.0" "$R"
+          t "root-browserUA-GET" -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36" "$R"
+          t "root-HEAD-noUA"     -I "$R"
+          t "root-HEAD-browserUA" -I -A "Mozilla/5.0 Chrome/120" "$R"
+          echo "== root redirect follow =="
+          curl -s -i -m 15 -L "https://api.mobbex.com/" | head -20
+          echo "== /p/entity variants =="
+          t "entity-noUA" "$R../p/entity"
+          t "entity-noUA2" "https://api.mobbex.com/p/entity"
+          t "entity-curlUA" -A "curl/8.0" "https://api.mobbex.com/p/entity"
+          echo "== POST /2.0 validate/pin noUA =="
+          t "pin-noUA" -H 'content-type: application/json' -X POST "https://api.mobbex.com/2.0/sessions/validate/pin" -d '{"session":"abc","code":"000000"}'
+          t "pin-no-body" -X POST "https://api.mobbex.com/2.0/sessions/validate/pin"
+          true
