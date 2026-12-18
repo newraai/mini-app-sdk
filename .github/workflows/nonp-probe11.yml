@@ -1,0 +1,38 @@
+name: nonp-probe11
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          UA="a"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip)"
+          mkdir -p dl
+          for u in "https://mobbex.com/console" "https://mobbex.com/devportal"; do
+            n=$(echo "$u" | sed 's#https://##; s#/#_#g')
+            curl -s -m 25 -A "$UA" "$u" -o "dl/$n.html"
+            echo "== $u -> dl/$n.html $(wc -c < dl/$n.html) bytes"
+          done
+          echo "===== JS/CSS refs in console ====="
+          grep -aoE '(/[^"]+\.(js|css|json))' dl/mobbex.com_console.html | sort -u | head -40
+          echo "===== script src full ====="
+          grep -aoE '<script[^>]*src="[^"]*"' dl/mobbex.com_console.html | head -20
+          echo "===== all urls in console ====="
+          grep -aoE 'https?://[a-zA-Z0-9./_:-]+' dl/mobbex.com_console.html | sort -u | head -40
+          echo "===== tokens/keys grep in console ====="
+          grep -aoiE '(x-access-token|access_token|x-api-key|apiKey|x-mobbex-entity|entity|token|secret|Bearer)[^,;<]{0,60}' dl/mobbex.com_console.html | head -30
+          echo "===== download referenced JS bundles ====="
+          for j in $(grep -aoE '/_next/static/[^"]+\.js' dl/mobbex.com_console.html | sort -u | head -25); do
+            curl -s -m 25 -A "$UA" "https://mobbex.com$j" -o "dl/$(echo $j | tr '/' '_')"
+            echo "got $j $(wc -c < "dl/$(echo $j | tr '/' '_')") bytes"
+          done
+          echo "===== grep tokens in downloaded bundles ====="
+          grep -aoiE '(x-access-token|accessToken|x-api-key|apiKey|x-mobbex-entity|suga_public_key|Bearer [A-Za-z0-9]{20,}|"[a-f0-9]{32}")' dl/*.js 2>/dev/null | sort -u | head -40
+          echo "===== endpoints in bundles ====="
+          grep -aoE '"/[a-z0-9/_.{}-]+"' dl/*.js 2>/dev/null | sort -u | grep -iE 'token|auth|session|entity|user|login|password|pin|operator|account|cashout|checkout|developer' | head -60
+          true
