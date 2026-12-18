@@ -1,0 +1,30 @@
+name: hdr-probe
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          for h in api.mobbex.com api.fresapagos.com; do
+            echo "===== $h ====="
+            echo "--- A: minimal accept only GET ---"
+            curl -s -o /dev/null -w "%{http_code} %{size_download}\n" -m 20 -H "accept: application/json" "https://$h/p/accounts/0/info"
+            echo "--- B: full browser headers GET ---"
+            curl -s -o /dev/null -w "%{http_code} %{size_download}\n" -m 20 \
+              -H "accept: application/json" -H "origin: https://mobbex.com" -H "referer: https://mobbex.com/console/" \
+              -H "sec-fetch-mode: cors" -H "sec-fetch-site: same-site" -H "user-agent: Mozilla/5.0" \
+              "https://$h/p/accounts/0/info"
+            echo "--- C: minimal accept only POST ---"
+            curl -s -o /dev/null -w "%{http_code} %{size_download}\n" -m 20 -H "accept: application/json" -X POST "https://$h/p/accounts/0/info" -d '{}'
+            echo "--- D: real key + browser hdrs POST /p/developer/connect ---"
+            curl -s -i -m 20 -H "accept: application/json" -H "origin: https://mobbex.com" -H "referer: https://mobbex.com/console/" \
+              -H "user-agent: Mozilla/5.0" -H "x-api-key: $K" -H "content-type: application/json" \
+              -X POST "https://$h/p/developer/connect" -d '{"name":"p"}' | head -12
+            echo "--- E: bare GET /p/entity ---"
+            curl -s -o /dev/null -w "%{http_code} %{size_download}\n" -m 20 "https://$h/p/entity"
+          done
