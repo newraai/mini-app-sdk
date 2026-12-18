@@ -1,0 +1,84 @@
+name: matrix
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          DK="LtCrJ16P4C1ZObKWOnwB26vAvn9ijkET71MF2KdL"
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+
+          # probe GET : label url headerName key
+          pg() {
+            local lab="$1" url="$2" hn="$3" k="$4"
+            local full code srv body
+            if [ "$hn" = "NONE" ]; then
+              full=$(curl -s -i -m 18 -A "a" -H 'x-mobbex-env: desktop.app' "$url")
+            else
+              full=$(curl -s -i -m 18 -A "a" -H 'x-mobbex-env: desktop.app' -H "$hn: $k" "$url")
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 160 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab] GET $url -> ${code} ${srv:-APP} | $body"
+          }
+          # probe POST : label url headerName key body
+          pp() {
+            local lab="$1" url="$2" hn="$3" k="$4" b="$5"
+            local full code srv body
+            if [ "$hn" = "NONE" ]; then
+              full=$(curl -s -i -m 18 -A "a" -H 'x-mobbex-env: desktop.app' -H 'content-type: application/json' -X POST "$url" -d "$b")
+            else
+              full=$(curl -s -i -m 18 -A "a" -H 'x-mobbex-env: desktop.app' -H "$hn: $k" -H 'content-type: application/json' -X POST "$url" -d "$b")
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 160 | tr '\n' ' ' | tr -s ' ')
+            echo "[$lab] POST $url -> ${code} ${srv:-APP} | $body"
+          }
+
+          CARD='{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+          CHK='{"total":5,"currency":"ARS","reference":"r1","description":"d","customer":{"uid":"12123123","name":"Demo","identification":"23234234","email":"demo@mobbex.com"},"options":{"domain":"mi.dominio.com"},"wallet":true}'
+          INTENT='{"total":5,"currency":"ARS","reference":"r1","description":"d","customer":{"uid":"12123123","name":"Demo","identification":"23234234","email":"demo@mobbex.com"},"options":{"domain":"mi.dominio.com"},"wallet":true}'
+
+          for H in api.mobbex.com api.fresapagos.com; do
+            echo "############### HOST=$H ###############"
+            for KV in "desktop:$DK" "suga:$SK" "none:NONE"; do
+              N="${KV%%:*}"; K="${KV#*:}"
+              echo "----- KEY=$N -----"
+              pg "$N/read0"   "https://$H/p/accounts/0/info" "api-key" "$K"
+              pg "$N/read1"   "https://$H/p/accounts/1/info" "api-key" "$K"
+              pg "$N/entity"  "https://$H/p/entity" "api-key" "$K"
+              pg "$N/user"    "https://$H/p/user" "api-key" "$K"
+              pg "$N/status"  "https://$H/p/user/auth/status" "api-key" "$K"
+              pg "$N/op1"     "https://$H/p/operations/1" "api-key" "$K"
+              pg "$N/txst"    "https://$H/2.0/transactions/status" "api-key" "$K"
+              pp "$N/srctok"  "https://$H/p/sources/token" "api-key" "$K" "$CARD"
+              pp "$N/srctok1" "https://$H/p/sources/token/1" "api-key" "$K" "$CARD"
+              pp "$N/custcr"  "https://$H/p/customer/create" "api-key" "$K" '{"name":"Demo","identification":"23234234","email":"demo@mobbex.com"}'
+              pp "$N/intent"  "https://$H/p/intent" "api-key" "$K" "$INTENT"
+              pp "$N/checkout" "https://$H/p/checkout" "api-key" "$K" "$CHK"
+              pp "$N/posintent" "https://$H/p/pos/intent/create/mobbex.web.pos" "api-key" "$K" "$INTENT"
+              pp "$N/cashout" "https://$H/p/cashout" "api-key" "$K" '{"total":1,"currency":"ARS","description":"x","reference":"r1"}'
+              pp "$N/transfer" "https://$H/p/accounts/1/action/transfer" "api-key" "$K" '{"total":1,"destination":"0"}'
+              pp "$N/refund"  "https://$H/p/operations/1/refund" "api-key" "$K" '{}'
+              pp "$N/capture" "https://$H/p/operations/1/capture" "api-key" "$K" '{}'
+              pp "$N/pwless"  "https://$H/2.0/user/login/passwordless" "api-key" "$K" '{"email":"admin@mobbex.com"}'
+              pp "$N/pinval"  "https://$H/2.0/sessions/validate/pin" "api-key" "$K" '{"session":"000000000000000000000000","code":"000000"}'
+            done
+          done
+
+          echo "########## header-name effect on desktop key (same path/host) ##########"
+          for HN in api-key x-api-key authorization NONE; do
+            pg "hdr:$HN" "https://api.mobbex.com/p/entity" "$HN" "$DK"
+          done
+          for HN in api-key x-api-key; do
+            pp "hdr:$HN" "https://api.mobbex.com/p/sources/token" "$HN" "$DK" "$CARD"
+          done
+          true
