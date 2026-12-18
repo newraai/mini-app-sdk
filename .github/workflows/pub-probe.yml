@@ -1,0 +1,60 @@
+name: pub-probe
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          UA="a"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) ASN: $(curl -s -m 15 https://ipinfo.io/org)"
+          echo "=== baseline app-layer check ==="
+          curl -s -o /dev/null -w "GET /p/entity -> %{http_code}\n" -A "$UA" -m 18 https://api.mobbex.com/p/entity
+          curl -s -o /dev/null -w "GET /p/accounts/0/info -> %{http_code}\n" -A "$UA" -m 18 https://api.mobbex.com/p/accounts/0/info
+          echo "=== public render endpoints, raw (no follow) ==="
+          probe() {
+            full=$(curl -s -i -m 20 -A "$UA" "$1")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r')
+            loc=$(printf '%s' "$full" | grep -i '^location:' | tr -d '\r')
+            ctype=$(printf '%s' "$full" | grep -i '^content-type:' | tr -d '\r')
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 300 | tr '\n' ' ')
+            echo ">>> GET $1"
+            echo "    $code | $srv | $loc | $ctype"
+            echo "    body=$body"
+          }
+          for u in \
+            "https://api.mobbex.com/p/payment_order/view/1" \
+            "https://api.mobbex.com/p/payment_order/view/100" \
+            "https://api.mobbex.com/p/payment_order/view/1000" \
+            "https://api.mobbex.com/p/embed" \
+            "https://api.mobbex.com/p/commerce/item/1" \
+            "https://api.mobbex.com/p/sources/widget/1/1" \
+            "https://api.mobbex.com/p/subscriptions/1/subscriber/1" \
+            "https://api.mobbex.com/p/kyc/c/test" \
+            "https://api.mobbex.com/p/prepaidcard/validate" \
+            "https://api.mobbex.com/p/checkout/1" \
+            "https://api.mobbex.com/p/checkout/1/v2" \
+            "https://api.mobbex.com/p/auth/oauth/authorize" \
+            "https://api.mobbex.com/p/entity/switcher" \
+            "https://api.mobbex.com/p/entity/support" \
+            ; do probe "$u"; done
+          echo "=== follow redirects (-L) on 302 candidates ==="
+          follow() {
+            full=$(curl -s -i -L -m 25 -A "$UA" "$1")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r')
+            nredir=$(printf '%s' "$full" | grep -ci '^HTTP/')
+            locs=$(printf '%s' "$full" | grep -i '^location:' | tr -d '\r' | tr '\n' '|')
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 500 | tr '\n' ' ')
+            echo ">>> FOLLOW $1  final=$code hops=$nredir"
+            echo "    locs=$locs"
+            echo "    body=$body"
+          }
+          for u in \
+            "https://api.mobbex.com/p/payment_order/view/1" \
+            "https://api.mobbex.com/p/payment_order/view/100" \
+            "https://api.mobbex.com/p/embed" \
+            ; do follow "$u"; done
+          true
