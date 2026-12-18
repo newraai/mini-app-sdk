@@ -1,0 +1,27 @@
+name: egress-matrix
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: egress
+        shell: bash
+        run: |
+          echo "OS=${{ matrix.os }}"
+          echo "=== EGRESS ==="
+          curl -s -m 15 https://ipinfo.io/json || true
+          echo
+          echo "=== TARGETS ==="
+          for h in api.mobbex.com api.fresapagos.com; do
+            echo "##### $h"
+            curl -s -o /dev/null -w "code=%{http_code} server=%{header_json}\n" -m 20 "https://$h/p/accounts/0/info" 2>/dev/null || curl -s -i -m 20 "https://$h/p/accounts/0/info" | head -8
+            curl -s -i -m 20 "https://$h/p/accounts/0/info" | head -8
+            echo
+          done
