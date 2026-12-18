@@ -1,0 +1,18 @@
+name: i129283probe
+on: [push, workflow_dispatch]
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        run: |
+          echo "=== egress ==="; curl -s -m 10 https://api.ipify.org; echo
+          for path in "/" "/p/entity" "/p/developer/connect" "/p/sources/token" "/2.0/" ; do
+            for host in "api.mobbex.com" "api.sugaway.com"; do
+              code=$(curl -s -o /tmp/b -w "%{http_code}" -m 12 -A "a" "https://$host$path")
+              srv=$(curl -s -D - -o /dev/null -m 12 -A "a" "https://$host$path" | grep -i '^server:' | tr -d '\r')
+              echo "$host $path -> $code $srv"
+            done
+          done
+          echo "=== POST developer/connect ==="
+          curl -s -m 15 -A "a" -X POST -H 'content-type: application/json' -d '{"return_url":"https://example.com/cb"}' "https://api.mobbex.com/p/developer/connect" -w "\nHTTP %{http_code}\n" | head -40
