@@ -1,0 +1,30 @@
+name: sugchain
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          UA="a"
+          B="https://api.sugaway.com"
+          echo "=== EGRESS ==="
+          curl -s -m 15 https://ipinfo.io/ip; echo
+          curl -s -m 15 https://ipinfo.io/org; echo
+          echo "=== PATHS (UA=a) ==="
+          for u in "$B/" "$B/r/statics.json" "$B/2.0/user/create" "$B/2.0/user/login/passwordless" "$B/p/entity" "$B/p/developer/entity" "$B/p/developer/connect" "$B/2.0/user/login" "$B/2.0/sessions/validate/pin"; do
+            out=$(curl -s -i -m 15 -A "$UA" "$u")
+            code=$(printf '%s' "$out" | head -1 | tr -d '\r')
+            srv=$(printf '%s' "$out" | grep -i '^server:' | tr -d '\r')
+            echo "GET $u -> $code | $srv"
+          done
+          echo "=== POST create (UA=a) ==="
+          out=$(curl -s -i -m 20 -A "$UA" -H 'content-type: application/json' -X POST "$B/2.0/user/create" -d '{"name":"Dev Test","email":"probe@example.com","identification":"20304050607","phone":"1155556666"}')
+          echo "$out" | head -c 600
+          echo
+          echo "=== DONE ==="
+          true
