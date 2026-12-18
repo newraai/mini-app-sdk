@@ -9,6 +9,7 @@ jobs:
     steps:
       - shell: bash
         run: |
+          set +e
           echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) $(curl -s -m 15 https://ipinfo.io/org)"
           K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
           H="https://api.mobbex.com"
