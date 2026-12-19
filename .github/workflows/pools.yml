@@ -1,0 +1,30 @@
+name: pools
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - shell: bash
+        run: |
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "MAC EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          echo -n "MAC POST: "; curl -s -o /dev/null -w "%{http_code}" -m 20 -A "a" -H 'content-type: application/json' -H "api-key: $SK" -H "x-api-key: $SK" -X POST "https://api.mobbex.com/p/sources/token" -d '{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'; echo
+  win:
+    runs-on: windows-latest
+    steps:
+      - shell: bash
+        run: |
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "WIN EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          echo -n "WIN POST: "; curl -s -o /dev/null -w "%{http_code}" -m 20 -A "a" -H 'content-type: application/json' -H "api-key: $SK" -H "x-api-key: $SK" -X POST "https://api.mobbex.com/p/sources/token" -d '{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'; echo
+  ubuarm:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - shell: bash
+        run: |
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          echo "ARM EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) | $(curl -s -m 15 https://ipinfo.io/org)"
+          echo -n "ARM POST: "; curl -s -o /dev/null -w "%{http_code}" -m 20 -A "a" -H 'content-type: application/json' -H "api-key: $SK" -H "x-api-key: $SK" -X POST "https://api.mobbex.com/p/sources/token" -d '{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'; echo
