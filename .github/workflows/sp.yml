@@ -1,0 +1,42 @@
+name: sp
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip) $(curl -s -m 15 https://ipinfo.io/org)"
+          t() {
+            local lbl="$1"; shift
+            full=$(curl -s -i -m 20 "$@")
+            code=$(printf '%s' "$full" | head -1 | tr -d '\r' | awk '{print $2}')
+            srv=$(printf '%s' "$full" | grep -io 'awselb' | head -1)
+            body=$(printf '%s' "$full" | sed -n '/^\r$/,$p' | tail -n +2 | head -c 300 | tr '\n' ' ')
+            echo "$lbl -> $code ${srv:-APP} | $body"
+          }
+          H=api.mobbex.com
+          echo "--- /p/entity (control) ---"
+          t "GET /p/entity UA=a" -A "a" "https://$H/p/entity"
+          t "GET /p/entity UA=Moz" -A "Mozilla/5.0" "https://$H/p/entity"
+          echo "--- /2.0/user/create ---"
+          t "create {} "          -A "a" -H 'content-type: application/json' -X POST "https://$H/2.0/user/create" -d '{}'
+          t "create name/email"   -A "a" -H 'content-type: application/json' -X POST "https://$H/2.0/user/create" -d '{"name":"Test User","email":"test@example.com"}'
+          t "create full"         -A "a" -H 'content-type: application/json' -X POST "https://$H/2.0/user/create" -d '{"name":"Test User","email":"test@example.com","identification":"20345678901","phone":"1145678901"}'
+          t "create full UA=Moz"  -A "Mozilla/5.0" -H 'content-type: application/json' -X POST "https://$H/2.0/user/create" -d '{"name":"Test User","email":"test@example.com","identification":"20345678901","phone":"1145678901"}'
+          echo "--- /2.0/user/login/passwordless ---"
+          t "pwless email"        -A "a" -H 'content-type: application/json' -X POST "https://$H/2.0/user/login/passwordless" -d '{"email":"test@example.com"}'
+          echo "--- /2.0/user/login/resend ---"
+          t "resend"              -A "a" -H 'content-type: application/json' -X POST "https://$H/2.0/user/login/resend" -d '{"email":"test@example.com","channel":"email"}'
+          echo "--- /2.0/sessions/validate/pin ---"
+          t "pin validate"        -A "a" -H 'content-type: application/json' -X POST "https://$H/2.0/sessions/validate/pin" -d '{"session":"abc","code":"000000"}'
+          echo "--- /p/developer/app (create app, needs session) ---"
+          t "POST /p/developer/app noauth" -A "a" -H 'content-type: application/json' -X POST "https://$H/p/developer/app" -d '{"name":"x"}'
+          t "GET /p/developer/apps noauth" -A "a" "https://$H/p/developer/apps"
+          echo "--- /p/user/auth/status/{} ---"
+          t "auth status/pin" -A "a" "https://$H/p/user/auth/status/pin"
+          true
