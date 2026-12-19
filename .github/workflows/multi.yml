@@ -1,0 +1,22 @@
+name: multi
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: probe
+        shell: bash
+        run: |
+          echo "EGRESS: $(curl -s -m 15 https://ipinfo.io/ip 2>/dev/null) | $(curl -s -m 15 https://ipinfo.io/org 2>/dev/null)"
+          K="PS2u526JnR1PFVEBIJIdGwXZIjmNwCN9IZsWDvZ4"
+          for p in "/" "/p/entity" "/p/taxes/calculate" "/p/admin/app/search"; do
+            out=$(curl -sk -m 20 -A "a" -H "api-key: $K" -H "x-api-key: $K" -o /dev/null -w "%{http_code}|%{size_download}" "https://api.mobbex.com$p")
+            echo "[${{ matrix.os }}] $p -> $out"
+          done
