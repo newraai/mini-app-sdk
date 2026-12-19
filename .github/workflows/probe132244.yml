@@ -1,0 +1,19 @@
+name: probe132244
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        run: |
+          echo "=== egress ip ==="
+          curl -s https://api.ipify.org; echo
+          SK=bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg
+          UA="a"
+          echo "=== GET /p/entity both-headers ==="
+          curl -s -m 20 -A "$UA" -H "api-key: $SK" -H "x-api-key: $SK" "https://api.mobbex.com/p/entity" -w " [%{http_code}]\n" | head -c 400; echo
+          echo "=== GET /p/operations ==="
+          curl -s -m 20 -A "$UA" -H "api-key: $SK" -H "x-api-key: $SK" "https://api.mobbex.com/p/operations" -w " [%{http_code}]\n" | head -c 300; echo
+          echo "=== GET /2.0/operations ==="
+          curl -s -m 20 -A "$UA" -H "api-key: $SK" -H "x-api-key: $SK" "https://api.mobbex.com/2.0/operations" -w " [%{http_code}]\n" | head -c 300; echo
