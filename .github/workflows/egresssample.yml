@@ -1,0 +1,26 @@
+name: egresssample
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        i: [1,2,3,4,5,6,7,8]
+      fail-fast: false
+    steps:
+      - shell: bash
+        run: |
+          set +e
+          IP=$(curl -s -m 10 https://ipinfo.io/ip); ORG=$(curl -s -m 10 https://ipinfo.io/org)
+          echo "JOB ${{matrix.i}} EGRESS=$IP $ORG"
+          for H in api.sugaway.com api.mobbex.com api.fresapagos.com; do
+            for UA in "a" "curl/8" "Mozilla/5.0" "x"; do
+              c=$(curl -s -o /dev/null -w '%{http_code}' -m 12 -A "$UA" "https://$H/")
+              printf "%s UA=%-12s -> %s\n" "$H" "$UA" "$c"
+            done
+          done
+          echo "JOB ${{matrix.i}} DONE"
+          true
