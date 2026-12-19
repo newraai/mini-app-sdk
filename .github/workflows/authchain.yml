@@ -1,0 +1,59 @@
+name: authchain
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          UA="a"
+          B="https://api.sugaway.com"
+          echo "=== EGRESS ==="
+          curl -s -m 15 https://ipinfo.io/ip; echo
+          curl -s -m 15 https://ipinfo.io/org; echo
+          base=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -A "$UA" "$B/")
+          echo "root -> $base"
+          if [ "$base" = "403" ]; then echo "EGRESS_BLOCKED_403"; exit 0; fi
+          echo "=== MAILBOX ==="
+          DOM=$(curl -s -m 15 https://api.mail.tm/domains | python3 -c "import sys,json;print(json.load(sys.stdin)['hydra:member'][0]['domain'])")
+          R=$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')
+          EM="mbx${R}@${DOM}"; PW="Pw!${R}abcdef"
+          echo "EMAIL=$EM"
+          curl -s -m 15 -X POST https://api.mail.tm/accounts -H 'content-type: application/json' -d "{\"address\":\"$EM\",\"password\":\"$PW\"}" >/dev/null
+          TOK=$(curl -s -m 15 -X POST https://api.mail.tm/token -H 'content-type: application/json' -d "{\"address\":\"$EM\",\"password\":\"$PW\"}" | python3 -c "import sys,json;print(json.load(sys.stdin).get('token',''))")
+          echo "MAILTOK=${TOK:0:16}..."
+          echo "=== REGISTER ==="
+          curl -s -i -m 20 -A "$UA" -H 'content-type: application/json' -X POST "$B/2.0/user/create" -d "{\"name\":\"Dev Test\",\"email\":\"$EM\",\"identification\":\"20304050607\",\"phone\":\"1155556666\"}" | sed -n '1p;/^\r$/,$p' | head -c 800; echo
+          echo "=== PASSWORDLESS LOGIN ==="
+          PL=$(curl -s -m 20 -A "$UA" -H 'content-type: application/json' -X POST "$B/2.0/user/login/passwordless" -d "{\"email\":\"$EM\"}")
+          echo "PL=$PL"
+          SESS=$(printf '%s' "$PL" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('data',{}).get('session',''))" 2>/dev/null)
+          echo "SESS=$SESS"
+          echo "=== READ PIN MAIL ==="
+          PIN=""
+          for i in $(seq 1 20); do
+            sleep 7
+            MSGS=$(curl -s -m 15 -H "Authorization: Bearer $TOK" "https://api.mail.tm/messages")
+            CNT=$(printf '%s' "$MSGS" | python3 -c "import sys,json;print(len(json.load(sys.stdin).get('hydra:member',[])))" 2>/dev/null)
+            echo "poll $i: msgs=$CNT"
+            if [ -n "$CNT" ] && [ "$CNT" != "0" ]; then
+              MID=$(printf '%s' "$MSGS" | python3 -c "import sys,json;print(json.load(sys.stdin)['hydra:member'][0]['id'])" 2>/dev/null)
+              BODY=$(curl -s -m 15 -H "Authorization: Bearer $TOK" "https://api.mail.tm/messages/$MID" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('subject',''),'||',(d.get('text') or '')[:800])" 2>/dev/null)
+              echo "MAIL: $BODY"
+              PIN=$(printf '%s' "$BODY" | grep -oE '[0-9]{6}' | head -1)
+              echo "PIN=$PIN"
+              break
+            fi
+          done
+          echo "=== VALIDATE PIN ==="
+          for tp in pin authenticator; do
+            echo "-- type=$tp"
+            curl -s -i -m 20 -A "$UA" -H 'content-type: application/json' -X POST "$B/2.0/sessions/validate/$tp" -d "{\"session\":\"$SESS\",\"code\":\"$PIN\"}" | sed -n '1p;/^\r$/,$p' | head -c 1000; echo
+          done
+          echo "=== GET /p/entity with whatever token ==="
+          echo "DONE_AUTHCHAIN"
+          true
