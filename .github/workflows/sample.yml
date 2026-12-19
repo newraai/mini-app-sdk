@@ -1,0 +1,22 @@
+name: sample
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1,2,3,4,5,6,7,8,9,10]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          IP=$(curl -s -m 15 https://ipinfo.io/ip)
+          ORG=$(curl -s -m 15 https://ipinfo.io/org)
+          PC=$(curl -s -o /dev/null -w "%{http_code}" -m 20 -A "a" -H 'content-type: application/json' -H "api-key: $SK" -H "x-api-key: $SK" -X POST "https://api.mobbex.com/p/sources/token" -d '{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}')
+          GC=$(curl -s -o /dev/null -w "%{http_code}" -m 20 -A "a" "https://api.mobbex.com/p/entity")
+          echo "RESULT job${{ matrix.n }} IP=$IP ORG=$ORG POST=$PC GET=$GC"
