@@ -1,0 +1,39 @@
+name: cleanpost
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  cp:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e +o pipefail
+          SK="bYCH34Ox9tDUj4SWxlcMyoX96HE0EjnYNCLg"
+          DK="LtCrJ16P4C1ZObKWOnwB26vAvn9ijkET71MF2KdL"
+          echo "=== EGRESS ==="
+          curl -s -m 15 https://ipinfo.io/json || true
+          echo
+          echo "=== JUDGE: POST /p/sources/token ==="
+          CARD='{"source":{"card":{"number":"4507990000000010","month":"12","year":"34","identification":"12123123","name":"Cliente Demo"}}}'
+          for H in api.mobbex.com api.fresapagos.com; do
+            echo "########## $H ##########"
+            echo "--- both api-key+x-api-key, UA=a ---"
+            curl -s -i -m 25 -A "a" -H 'content-type: application/json' \
+              -H "api-key: $SK" -H "x-api-key: $SK" \
+              -X POST "https://$H/p/sources/token" -d "$CARD" | head -c 600
+            echo
+            echo "--- only x-api-key, UA=a ---"
+            curl -s -i -m 25 -A "a" -H 'content-type: application/json' \
+              -H "x-api-key: $SK" \
+              -X POST "https://$H/p/sources/token" -d "$CARD" | head -c 400
+            echo
+            echo "--- only api-key, UA=a ---"
+            curl -s -i -m 25 -A "a" -H 'content-type: application/json' \
+              -H "api-key: $SK" \
+              -X POST "https://$H/p/sources/token" -d "$CARD" | head -c 400
+            echo
+          done
+          echo "=== GET /p/entity sanity (both headers) ==="
+          curl -s -i -m 20 -A "a" -H "api-key: $SK" -H "x-api-key: $SK" "https://api.mobbex.com/p/entity" | head -c 300
